@@ -1,0 +1,27 @@
+@import "tailwindcss";
+
+/* VeriLab theme: black + greens. Chart series colours follow HANDOFF.md §5.4. */
+@theme {
+  --color-ink-950: #030503;
+  --color-ink-900: #070b08;
+  --color-ink-800: #0d140f;
+  --color-ink-700: #152018;
+  --color-ink-600: #1f2e23;
+  --color-ink-500: #2c3f31;
+  --color-lab-300: #9dffc4;
+  --color-lab-400: #5dffa0;
+  --color-lab-500: #39ff88;
+  --color-lab-600: #1fd96b;
+  --color-lab-700: #12a650;
+  --color-moss-400: #a3d977;
+  --color-mint-400: #6ee7c8;
+  --color-warn-400: #f2c14e;
+  --color-err-400: #ff5c6c;
+  --font-sans: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+}
+
+html, body, #root { height: 100%; }
+body {
+  @apply bg-ink-950 text-zinc-200 font-sans antialiased;
+}
