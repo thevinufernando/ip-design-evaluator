@@ -9,6 +9,7 @@ export interface Design {
   color: string
   principle: string
   bits_per_cycle?: number
+  sim?: { module: string; params: Record<string, number> }
 }
 
 export interface Bits { value?: string; hex: string; bin: string; width: number; signed?: boolean }
@@ -53,28 +54,50 @@ export function useDesigns(block = 'multiplier') {
   return designs
 }
 
-/** Debounced dry-run plan of a board product: which build would run, or why none can. */
-export function useBoardPlan(design: string, a: string, b: string) {
-  const key = design && a.trim() && b.trim() ? JSON.stringify([design, a, b]) : ''
-  const [res, setRes] = useState<{ key: string; plan: BoardPlan | null; error: ApiError | null }>({ key: '', plan: null, error: null })
+/** Debounced dry run (POST url with body): what would run, or why it cannot. */
+export function usePlan<T>(url: string, body: Record<string, unknown> | null) {
+  const key = body ? url + JSON.stringify(body) : ''
+  const [res, setRes] = useState<{ key: string; plan: T | null; error: ApiError | null }>({ key: '', plan: null, error: null })
   useEffect(() => {
     if (!key) return
     const ctl = new AbortController()
     const t = window.setTimeout(async () => {
       try {
-        const r = await fetch('/api/live/board/plan', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ design, a, b }), signal: ctl.signal,
+        const r = await fetch(url, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctl.signal,
         })
-        const body = await r.json()
-        setRes(r.ok ? { key, plan: body, error: null } : { key, plan: null, error: body.detail as ApiError })
+        const data = await r.json()
+        setRes(r.ok ? { key, plan: data as T, error: null } : { key, plan: null, error: data.detail as ApiError })
       } catch (e) {
         if ((e as Error).name !== 'AbortError') setRes({ key, plan: null, error: { code: 'network', message: 'Backend unreachable', hint: '' } })
       }
     }, 300)
     return () => { ctl.abort(); window.clearTimeout(t) }
-  }, [key, design, a, b])
+    // body is captured through key
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, url])
   const current = key !== '' && res.key === key
   return { plan: current ? res.plan : null, error: current ? res.error : null, loading: key !== '' && !current }
+}
+
+export interface SimPlan {
+  design: string; label: string; kind: string; color: string; a: string; b: string
+  wa: number; wb: number; a_signed: boolean; b_signed: boolean
+  module: string; generics: Record<string, number>
+  operands: { a: Bits; b: Bits }; expected: Bits; expected_cycles: number | null
+}
+
+export interface WaveSignal { id: string; name: string; scope: string; width: number; changes: [number, string][] }
+export interface Waveform { timescale_fs: number; end_time: number; signals: WaveSignal[] }
+
+export interface SimResult {
+  design: string; label: string; kind: string; color: string; target: 'sim'
+  module: string; generics: Record<string, number>
+  operands: { a: Bits; b: Bits }; product: Bits; expected: Bits; match: boolean; all_correct: boolean
+  latency_cycles: number | null; expected_cycles: number | null; cycles_ok: boolean | null
+  clk_mhz: number | null; latency_ns: number | null; combinational: boolean
+  trace: Waveform | null; testbench: string; sources: string[]
+  timing: { compiled: boolean; compile_s: number; sim_s: number }
 }
 
 /** Split a long decimal string in groups of 3 with thin spaces for reading. */
@@ -83,3 +106,7 @@ export function groupDigits(v: string): string {
   const d = neg ? v.slice(1) : v
   return (neg ? '−' : '') + d.replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f')
 }
+
+/** Number for display: integers with separators, others with `d` decimals; null -> em dash. */
+export const fmt = (v: number | null | undefined, d = 2) =>
+  v == null ? '—' : Number.isInteger(v) ? v.toLocaleString() : v.toFixed(d)

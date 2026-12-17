@@ -1,26 +1,8 @@
 import { motion } from 'motion/react'
 import { CheckCircle2, Cpu, Gauge, History, Timer, XCircle, Zap } from 'lucide-react'
 import { useState } from 'react'
-import { groupDigits, type BoardResult, type Bits } from '../../lib/live'
-
-type Radix = 'dec' | 'hex' | 'bin'
-
-function Num({ bits, radix }: { bits: Bits; radix: Radix }) {
-  const text = radix === 'dec' ? groupDigits(bits.value ?? '') : radix === 'hex' ? bits.hex : bits.bin.replace(/(.{8})(?=.)/g, '$1 ')
-  return <span className="break-all font-mono">{text}</span>
-}
-
-function Tile({ icon, label, value, sub }: { icon: React.ReactNode; label: string; value: React.ReactNode; sub?: React.ReactNode }) {
-  return (
-    <div className="rounded-lg border border-ink-600 bg-ink-900/60 p-3">
-      <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-zinc-500">{icon}{label}</div>
-      <div className="mt-1 font-mono text-lg text-lab-300">{value}</div>
-      {sub && <div className="mt-0.5 text-[11px] text-zinc-500">{sub}</div>}
-    </div>
-  )
-}
-
-const fmt = (v: number | null | undefined, d = 2) => (v == null ? '—' : Number.isInteger(v) ? v.toLocaleString() : v.toFixed(d))
+import { fmt, groupDigits, type BoardResult } from '../../lib/live'
+import { OperandBlock, RadixToggle, Tile, type Radix } from './parts'
 
 export default function BoardResultCard({ r }: { r: BoardResult }) {
   const [radix, setRadix] = useState<Radix>('dec')
@@ -36,27 +18,10 @@ export default function BoardResultCard({ r }: { r: BoardResult }) {
           <span className="rounded border border-lab-700/60 px-1.5 py-px text-[10px] font-semibold text-lab-400">LIVE · BOARD</span>
           <span className="font-mono text-[11px] text-zinc-500">{b.name}.sof · {b.wa}×{b.wb} · A {sign(b.a_signed)}, B {sign(b.b_signed)}</span>
         </div>
-        <div className="flex overflow-hidden rounded-md border border-ink-600 text-[11px]">
-          {(['dec', 'hex', 'bin'] as Radix[]).map((x) => (
-            <button key={x} onClick={() => setRadix(x)}
-              className={`px-2 py-0.5 ${radix === x ? 'bg-lab-700/40 text-lab-300' : 'text-zinc-400 hover:text-zinc-200'}`}>{x}</button>
-          ))}
-        </div>
+        <RadixToggle radix={radix} onChange={setRadix} />
       </div>
 
-      <div className="mt-4 grid gap-1 text-sm">
-        <div className="flex gap-3"><span className="w-20 shrink-0 text-zinc-500">A</span><Num bits={r.operands.a} radix={radix} /></div>
-        <div className="flex gap-3"><span className="w-20 shrink-0 text-zinc-500">B</span><Num bits={r.operands.b} radix={radix} /></div>
-        <div className="my-1 h-px bg-ink-600" />
-        <div className="flex items-start gap-3">
-          <span className="w-20 shrink-0 pt-1 text-zinc-500">A × B</span>
-          <motion.span initial={{ opacity: 0, filter: 'blur(6px)' }} animate={{ opacity: 1, filter: 'blur(0px)' }} transition={{ duration: 0.5 }}
-            className="text-2xl text-lab-300"><Num bits={r.product} radix={radix} /></motion.span>
-        </div>
-        <div className="flex gap-3 text-xs text-zinc-500">
-          <span className="w-20 shrink-0">bits</span><span>{r.product.width}-bit product read back from the FPGA</span>
-        </div>
-      </div>
+      <OperandBlock a={r.operands.a} b={r.operands.b} product={r.product} radix={radix} source="read back from the FPGA" />
 
       <div className={`mt-4 flex items-center gap-2 rounded-lg px-3 py-2 text-sm ${r.all_correct ? 'bg-lab-500/10 text-lab-300' : 'bg-err-400/10 text-err-400'}`}>
         {r.all_correct ? <CheckCircle2 className="size-4" /> : <XCircle className="size-4" />}

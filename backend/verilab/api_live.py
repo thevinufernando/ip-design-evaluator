@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from .jobs import JobError
-from .live import board
+from .live import board, sim
 from .live.fpga import board_state
 
 router = APIRouter(prefix="/api/live", tags=["live"])
@@ -42,3 +42,34 @@ def plan(req: PlanRequest) -> dict:
 @router.get("/board/state")
 def state() -> dict:
     return board_state.info()
+
+
+class SimPlanRequest(BaseModel):
+    design: str
+    a: str | int
+    b: str | int
+    wa: int | None = None
+    wb: int | None = None
+    a_signed: bool | None = None
+    b_signed: bool | None = None
+    options: dict[str, int] | None = None
+
+
+@router.post("/sim/plan")
+def sim_plan(req: SimPlanRequest) -> dict:
+    """Dry run of a Questa simulation: widths, generics and expected product (nothing is run)."""
+    try:
+        return sim.plan(req.model_dump())
+    except JobError as e:
+        raise _err(e) from e
+
+
+@router.get("/sim/testbench")
+def sim_testbench(design: str) -> dict:
+    """The VeriLab testbench and the design-project RTL files a simulation of `design` uses."""
+    try:
+        d = sim._design(design)
+        return {"design": design, "testbench": sim.testbench(d),
+                "sources": [str(f.relative_to(sim.SOURCE_ROOT)).replace("\\", "/") for f in sim._sources(d)]}
+    except JobError as e:
+        raise _err(e) from e

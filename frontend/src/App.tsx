@@ -3,7 +3,7 @@ import { motion } from 'motion/react'
 import { useCallback, useEffect, useState } from 'react'
 import { ActivityButton, ActivityDrawer } from './components/ActivityPanel'
 import StatusLights from './components/StatusLights'
-import BoardRunPanel from './components/live/BoardRunPanel'
+import LiveRunPanel from './components/live/LiveRunPanel'
 import { DOCK_QUERY, DRAWER_SPRING, DRAWER_W } from './lib/layout'
 import { useMediaQuery } from './lib/useMediaQuery'
 
@@ -60,7 +60,7 @@ export default function App() {
           </div>
         </header>
         <main className="mx-auto w-full max-w-5xl flex-1 p-6 md:p-8">
-          <BoardRunPanel />
+          <LiveRunPanel />
         </main>
       </motion.div>
       <ActivityDrawer open={activityOpen} docked={docked} onClose={() => setActivityOpen(false)} />

@@ -1,0 +1,160 @@
+import { AnimatePresence, motion } from 'motion/react'
+import { Cpu, Loader2, Play, RotateCcw, Waves } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { isActive, useJobs } from '../../lib/jobs'
+import { usePlan, useDesigns, type BoardPlan, type BoardResult, type SimPlan, type SimResult } from '../../lib/live'
+import ErrorCard from '../ErrorCard'
+import JobCard from '../JobCard'
+import BoardResultCard from './BoardResultCard'
+import SimResultCard from './SimResultCard'
+
+type Target = 'board' | 'sim'
+const WIDTHS = [8, 16, 32, 64, 128]
+
+/** One live product on the FPGA board or in Questa (Steps 5–6). Becomes part of the Live Lab in Step 10. */
+export default function LiveRunPanel() {
+  const designs = useDesigns().filter((d) => d.kind !== 'sw')
+  const [target, setTarget] = useState<Target>('board')
+  const [design, setDesign] = useState('dad')
+  const [a, setA] = useState('12345')
+  const [b, setB] = useState('-678')
+  // board options
+  const [burst, setBurst] = useState(true)
+  const [reprogram, setReprogram] = useState(false)
+  // simulation options
+  const [wa, setWa] = useState<number | ''>('')
+  const [wb, setWb] = useState<number | ''>('')
+  const [trace, setTrace] = useState(true)
+  const [noSwap, setNoSwap] = useState(false)
+
+  const d = designs.find((x) => x.key === design)
+  const hasSwap = !!d?.sim?.params && 'AUTO_SWAP' in d.sim.params
+  const ready = design && a.trim() && b.trim()
+  const boardBody = ready && target === 'board' ? { design, a, b } : null
+  const simBody = ready && target === 'sim'
+    ? { design, a, b, ...(wa ? { wa } : {}), ...(wb ? { wb } : {}), ...(hasSwap && noSwap ? { options: { AUTO_SWAP: 0 } } : {}) }
+    : null
+  const bp = usePlan<BoardPlan>('/api/live/board/plan', boardBody)
+  const sp = usePlan<SimPlan>('/api/live/sim/plan', simBody)
+  const { plan, error, loading } = target === 'board' ? bp : sp
+
+  const [jobId, setJobId] = useState<string | null>(null)
+  const [submitErr, setSubmitErr] = useState<string | null>(null)
+  const { jobs, submit } = useJobs()
+  const job = useMemo(() => jobs.find((j) => j.id === jobId) ?? null, [jobs, jobId])
+  const busy = !!job && isActive(job)
+
+  const run = async () => {
+    setSubmitErr(null)
+    try {
+      const j = target === 'board'
+        ? await submit('board.multiply', { design, a, b, burst, force_program: reprogram })
+        : await submit('sim.multiply', { ...simBody, trace })
+      setJobId(j.id)
+    } catch (e) {
+      setSubmitErr((e as Error).message)
+    }
+  }
+
+  const input = 'w-full rounded-lg border border-ink-600 bg-ink-900 px-3 py-2 font-mono text-sm text-zinc-100 outline-none transition focus:border-lab-600 focus:ring-2 focus:ring-lab-500/20'
+  const small = 'rounded-md border border-ink-600 bg-ink-900 px-2 py-1 text-xs text-zinc-200 outline-none focus:border-lab-600'
+
+  return (
+    <section className="w-full space-y-4">
+      <div className="rounded-xl border border-ink-600 bg-ink-800/40 p-5">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            {target === 'board' ? <Cpu className="size-5 text-lab-500" /> : <Waves className="size-5 text-mint-400" />}
+            <h2 className="text-lg font-semibold text-zinc-100">Live product</h2>
+            <span className="text-xs text-zinc-500">{target === 'board' ? 'DE0-Nano · already-built bitstreams' : 'Questa · design-project RTL, VeriLab testbench'}</span>
+          </div>
+          <div className="relative flex rounded-lg border border-ink-600 bg-ink-900 p-0.5 text-xs">
+            {([['board', 'FPGA board', Cpu], ['sim', 'Simulator', Waves]] as const).map(([k, lbl, Icon]) => (
+              <button key={k} onClick={() => setTarget(k)}
+                className={`relative z-10 flex items-center gap-1.5 rounded-md px-3 py-1.5 transition ${target === k ? 'text-ink-950' : 'text-zinc-400 hover:text-zinc-200'}`}>
+                {target === k && <motion.span layoutId="target-pill" className="absolute inset-0 -z-10 rounded-md bg-lab-500" transition={{ type: 'spring', damping: 30, stiffness: 400 }} />}
+                <Icon className="size-3.5" /> {lbl}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid gap-3 md:grid-cols-[1.2fr_1fr_1fr]">
+          <label className="text-xs text-zinc-400">Design
+            <select value={design} onChange={(e) => setDesign(e.target.value)} className={`${input} mt-1 font-sans`}>
+              {designs.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
+            </select>
+          </label>
+          <label className="text-xs text-zinc-400">A (decimal)
+            <input value={a} onChange={(e) => setA(e.target.value)} className={`${input} mt-1`} inputMode="numeric" spellCheck={false} />
+          </label>
+          <label className="text-xs text-zinc-400">B (decimal)
+            <input value={b} onChange={(e) => setB(e.target.value)} className={`${input} mt-1`} inputMode="numeric" spellCheck={false} />
+          </label>
+        </div>
+
+        <div className="mt-3 min-h-[2.5rem]">
+          <AnimatePresence mode="wait">
+            {error ? (
+              <motion.div key="err" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+                <ErrorCard title={target === 'board' ? 'Cannot run on the board' : 'Cannot simulate'} message={error.message} hint={error.hint} code={error.code} />
+              </motion.div>
+            ) : plan && target === 'board' ? (
+              <motion.div key={'b' + (plan as BoardPlan).build.name} initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+                className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-400">
+                <span>Will run on <span className="font-mono text-lab-300">{(plan as BoardPlan).build.name}.sof</span></span>
+                <span>A {(plan as BoardPlan).build.range_a}</span><span>B {(plan as BoardPlan).build.range_b}</span>
+                {(plan as BoardPlan).build.stored && <span className="text-zinc-500">stored run: L {(plan as BoardPlan).build.stored!.latency_cycles} cyc, II {(plan as BoardPlan).build.stored!.ii_cycles}</span>}
+              </motion.div>
+            ) : plan && target === 'sim' ? (
+              <motion.div key={'s' + (plan as SimPlan).wa + 'x' + (plan as SimPlan).wb} initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+                className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-400">
+                <span>Will simulate <span className="font-mono text-mint-400">{(plan as SimPlan).module}</span> as {(plan as SimPlan).wa}×{(plan as SimPlan).wb}
+                  {' '}(A {(plan as SimPlan).a_signed ? 'signed' : 'unsigned'}, B {(plan as SimPlan).b_signed ? 'signed' : 'unsigned'})</span>
+                {(plan as SimPlan).expected_cycles != null && <span className="text-zinc-500">expected latency {(plan as SimPlan).expected_cycles} cycles</span>}
+              </motion.div>
+            ) : loading ? <Loader2 className="size-4 animate-spin text-zinc-500" /> : null}
+          </AnimatePresence>
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          {target === 'board' ? (
+            <div className="flex flex-wrap gap-4 text-xs text-zinc-400">
+              <label className="flex items-center gap-2"><input type="checkbox" checked={burst} onChange={(e) => setBurst(e.target.checked)} className="accent-lab-500" />
+                Measure throughput (burst of 256 vectors)</label>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={reprogram} onChange={(e) => setReprogram(e.target.checked)} className="accent-lab-500" />
+                <RotateCcw className="size-3" /> Always reprogram</label>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-4 text-xs text-zinc-400">
+              {([['A width', wa, setWa], ['B width', wb, setWb]] as const).map(([lbl, v, set]) => (
+                <label key={lbl} className="flex items-center gap-2">{lbl}
+                  <select value={v} onChange={(e) => set(e.target.value ? Number(e.target.value) : '')} className={small}>
+                    <option value="">auto</option>
+                    {WIDTHS.map((w) => <option key={w} value={w}>{w}</option>)}
+                  </select>
+                </label>
+              ))}
+              {hasSwap && (
+                <label className="flex items-center gap-2"><input type="checkbox" checked={noSwap} onChange={(e) => setNoSwap(e.target.checked)} className="accent-lab-500" />
+                  No operand swap</label>
+              )}
+              <label className="flex items-center gap-2"><input type="checkbox" checked={trace} onChange={(e) => setTrace(e.target.checked)} className="accent-lab-500" />
+                Record waveform</label>
+            </div>
+          )}
+          <motion.button whileTap={{ scale: 0.96 }} onClick={run} disabled={!plan || busy}
+            className="flex items-center gap-2 rounded-lg bg-lab-500 px-4 py-2 text-sm font-semibold text-ink-950 shadow-[0_0_20px] shadow-lab-500/30 transition hover:bg-lab-400 disabled:cursor-not-allowed disabled:bg-ink-600 disabled:text-zinc-500 disabled:shadow-none">
+            {busy ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />}
+            {busy ? 'Running…' : target === 'board' ? 'Run on board' : 'Simulate'}
+          </motion.button>
+        </div>
+        {submitErr && <div className="mt-3"><ErrorCard title="Could not start" message={submitErr} /></div>}
+      </div>
+
+      {job && job.state !== 'done' && <ul><JobCard job={job} /></ul>}
+      {job?.state === 'done' && job.kind === 'board.multiply' && <BoardResultCard r={job.result as unknown as BoardResult} />}
+      {job?.state === 'done' && job.kind === 'sim.multiply' && <SimResultCard r={job.result as unknown as SimResult} />}
+    </section>
+  )
+}
