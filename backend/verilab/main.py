@@ -14,7 +14,9 @@ from . import envcheck
 from .api_data import router as data_router
 from .api_env import router as env_router
 from .api_jobs import router as jobs_router
+from .api_live import router as live_router
 from .jobs import manager as job_manager
+from .live.fpga import board_state
 from .config import FRONTEND_DIST, SOURCE_ROOT, ensure_runtime
 
 
@@ -25,12 +27,14 @@ async def lifespan(_app: FastAPI):
     if not os.environ.get("VERILAB_SKIP_STARTUP_CHECKS"):
         envcheck.start_slow_checks(deep=True)   # versions + Questa licence, in the background
     yield
+    board_state.close_link()                   # stop VeriLab's quartus_stp on shutdown
 
 
 app = FastAPI(title="VeriLab", version=__version__, lifespan=lifespan)
 app.include_router(data_router)
 app.include_router(env_router)
 app.include_router(jobs_router)
+app.include_router(live_router)
 
 
 @app.get("/api/health")

@@ -106,12 +106,32 @@ class JobContext:
         for s in self.job.steps:
             if s["state"] == "running":
                 s.update(state="done", ended=now)
-        existing = next((s for s in self.job.steps if s["name"] == name and s["state"] == "pending"), None)
-        if existing:
-            existing.update(state="running", started=now, detail=detail)
+        steps = self.job.steps
+        idx = next((i for i, s in enumerate(steps) if s["name"] == name), None)
+        if idx is None:
+            steps.append({"name": name, "state": "running", "started": now, "ended": None, "detail": detail})
         else:
-            self.job.steps.append({"name": name, "state": "running", "started": now, "ended": None, "detail": detail})
+            if steps[idx]["state"] != "pending":     # a retry: rewind the timeline to this step
+                for s in steps[idx + 1:]:
+                    s.update(state="pending", started=None, ended=None, detail="")
+                detail = f"{detail} (retry)" if detail else "retry"
+            steps[idx].update(state="running", started=now, ended=None, detail=detail)
         self.job.message = detail or name
+        self.mgr._emit("job", self.job.snapshot())
+
+    def detail(self, text: str) -> None:
+        """Set the detail text of the running step."""
+        for st in self.job.steps:
+            if st["state"] == "running":
+                st["detail"] = text
+        self.job.message = text
+        self.mgr._emit("job", self.job.snapshot())
+
+    def skip(self, name: str, why: str = "") -> None:
+        """Mark a planned (pending) step as skipped."""
+        for st in self.job.steps:
+            if st["name"] == name and st["state"] == "pending":
+                st.update(state="skipped", detail=why)
         self.mgr._emit("job", self.job.snapshot())
 
     def progress(self, frac: float, message: str | None = None) -> None:

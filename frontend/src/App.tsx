@@ -3,6 +3,7 @@ import { motion } from 'motion/react'
 import { useCallback, useEffect, useState } from 'react'
 import { ActivityButton, ActivityDrawer } from './components/ActivityPanel'
 import StatusLights from './components/StatusLights'
+import BoardRunPanel from './components/live/BoardRunPanel'
 import { DOCK_QUERY, DRAWER_SPRING, DRAWER_W } from './lib/layout'
 import { useMediaQuery } from './lib/useMediaQuery'
 
@@ -58,8 +59,8 @@ export default function App() {
             </div>
           </div>
         </header>
-        <main className="mx-auto flex w-full max-w-7xl flex-1 items-center justify-center p-8 text-zinc-500">
-          Sections arrive in the next steps.
+        <main className="mx-auto w-full max-w-5xl flex-1 p-6 md:p-8">
+          <BoardRunPanel />
         </main>
       </motion.div>
       <ActivityDrawer open={activityOpen} docked={docked} onClose={() => setActivityOpen(false)} />

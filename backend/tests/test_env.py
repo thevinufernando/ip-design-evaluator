@@ -30,9 +30,30 @@ def test_status_shape():
     st = envcheck.status(include_board=False)
     ids = {c["id"] for c in st["checks"]}
     assert {"source", "board_builds", "quartus_tools", "questa_tools", "nios_tools", "questa_license"} <= ids
-    assert set(st["capabilities"]) == {"simulate", "board", "nios"}
+    assert set(st["capabilities"]) == {"source", "simulate", "board", "nios"}
 
 
 def test_env_api():
     r = TestClient(app).get("/api/env")
     assert r.status_code == 200 and any(c["id"] == "board" for c in r.json()["checks"])
+
+
+def _c(cid, state, detail=""):
+    return envcheck.Check(cid, "g", cid, state, detail)
+
+
+def test_unplugged_board_is_red_only_on_board_light():
+    source = envcheck._cap("Design project", [_c("source", "ok")])
+    board = envcheck._cap("FPGA board run", [_c("quartus_tools", "ok"), _c("board", "error", "USB-Blaster not detected")],
+                          [("design project", source)])
+    nios = envcheck._cap("Nios V", [_c("nios_tools", "ok")], [("design project", source), ("board", board)])
+    assert board["state"] == "error"
+    assert nios["state"] == "blocked" and nios["blocked_by"] == ["board"]
+    assert any("USB-Blaster not detected" in r for r in nios["reasons"])
+
+
+def test_own_failure_stays_red_and_missing_source_blocks_all():
+    source = envcheck._cap("Design project", [_c("source", "error", "not found")])
+    board = envcheck._cap("FPGA board run", [_c("board", "ok")], [("design project", source)])
+    nios = envcheck._cap("Nios V", [_c("nios_tools", "error", "missing: cmake")], [("design project", source), ("board", board)])
+    assert source["state"] == "error" and board["state"] == "blocked" and nios["state"] == "error"

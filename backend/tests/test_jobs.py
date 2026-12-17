@@ -77,3 +77,19 @@ def test_websocket_events(client):
             if m["type"] == "job" and m["data"]["id"] == jid and m["data"]["state"] == "done":
                 final = m["data"]
         assert {"job", "progress", "log"} <= seen
+
+
+def test_step_retry_rewinds_timeline():
+    from verilab.jobs import JobKind, manager
+
+    def runner(ctx, p):
+        for name in ("a", "b", "a", "b", "c"):
+            ctx.step(name)
+        return {}
+    manager.register(JobKind(kind="test.retry", lane="sim", runner=runner, title=lambda p: "retry", steps=["a", "b", "c"]))
+    j = manager.submit("test.retry", {})
+    end = time.time() + 10
+    while j.state in ("queued", "running") and time.time() < end:
+        time.sleep(0.02)
+    assert [s["name"] for s in j.steps] == ["a", "b", "c"]
+    assert [s["state"] for s in j.steps] == ["done"] * 3 and j.steps[0]["detail"] == "retry"

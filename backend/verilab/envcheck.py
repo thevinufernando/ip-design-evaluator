@@ -17,9 +17,10 @@ from typing import Literal
 from . import hw
 from .config import ALTERA_ROOT, EXPECTED_JTAG_ID, JTAG_CABLE, RUNTIME_DIR, SOURCE_ROOT, assert_writable
 from .data import source as src
+from .live.fpga import board_state
 from .tools import find_tool, license_env, run
 
-State = Literal["ok", "warn", "error", "checking", "unknown"]
+State = Literal["ok", "warn", "error", "checking", "unknown", "blocked"]
 
 
 @dataclass
@@ -231,9 +232,17 @@ def board_check(max_age: float = 2.0) -> Check:
         return c
 
 
-def _board_check() -> Check:
+def board_check_now() -> Check:
+    """Fresh board check that ignores VeriLab's own board lock (used by board jobs themselves)."""
+    c = _board_check(ignore_lock=True)
+    with _board_lock:
+        _board_cache.update(t=time.time(), v=c)
+    return c
+
+
+def _board_check(ignore_lock: bool = False) -> Check:
     cid, label = "board", "DE0-Nano board"
-    if hw.BOARD_LOCK.locked():
+    if hw.BOARD_LOCK.locked() and not ignore_lock:
         prev = _board_cache["v"]
         return Check(cid, "board", label, "ok", "in use by a VeriLab job",
                      data=(prev.data if prev else {}) | {"busy": "verilab", "job": hw.current_job()})
@@ -247,7 +256,7 @@ def _board_check() -> Check:
     r = run([jc, "--enum"], timeout=20)
     info = parse_jtagconfig(r.out)
     data = {"cable": None, "device": None, "loaded": None, "nodes": [], "holders": holders, "gui": gui,
-            "raw": r.out.strip()[-800:]}
+            "raw": r.out.strip()[-800:], "verilab": board_state.info()}
     if r.error:
         return Check(cid, "board", label, "error", f"jtagconfig {r.error}",
                      "Restart the JTAG server: close Quartus tools, then unplug and re-plug the board", data=data)
@@ -282,13 +291,22 @@ def _board_check() -> Check:
 
 
 # --------------------------------------------------------------------------- summary
-def _cap(name: str, needs: list[Check]) -> dict:
-    bad = [c for c in needs if c.state == "error"]
-    pending = [c for c in needs if c.state in ("checking", "unknown")]
-    warn = [c for c in needs if c.state == "warn"]
-    state = "error" if bad else "checking" if pending else "warn" if warn else "ok"
+def _cap(name: str, own: list[Check], deps: list[tuple[str, dict]] = ()) -> dict:
+    """Readiness of one capability (one header light).
+
+    Red ("error") only when one of its OWN checks fails. When its own checks pass but a capability it
+    depends on is not ready, it is "blocked" (the root cause is shown red on the other light), so one
+    unplugged board does not look like two problems."""
+    bad = [c for c in own if c.state == "error"]
+    pending = [c for c in own if c.state in ("checking", "unknown")]
+    warn = [c for c in own if c.state == "warn"]
     reasons = [f"{c.label}: {c.detail}" for c in bad + warn]
-    return {"name": name, "state": state, "reasons": reasons}
+    state = "error" if bad else "checking" if pending else "warn" if warn else "ok"
+    blocked_by = [(label, d) for label, d in deps if d["state"] in ("error", "blocked", "warn")]
+    if state in ("ok", "warn") and blocked_by:
+        state = "blocked"
+        reasons += [f"Needs the {label}: " + ("; ".join(d["reasons"]) or d["state"]) for label, d in blocked_by]
+    return {"name": name, "state": state, "reasons": reasons, "blocked_by": [label for label, _ in blocked_by]}
 
 
 def status(include_board: bool = True) -> dict:
@@ -302,12 +320,15 @@ def status(include_board: bool = True) -> dict:
     if include_board:
         checks.append(board_check())
     by = {c.id: c for c in checks}
+    source = _cap("Design project", [by["source"]])
+    board = _cap("FPGA board run", [by["quartus_tools"], by["board_builds"]] + ([by["board"]] if "board" in by else []),
+                 [("design project", source)])
     caps = {
-        "simulate": _cap("Questa simulation", [by["source"], by["questa_tools"], by["questa_license"]]),
-        "board": _cap("FPGA board run", [by["source"], by["quartus_tools"], by["board_builds"]]
-                      + ([by["board"]] if "board" in by else [])),
-        "nios": _cap("Nios V software run", [by["source"], by["quartus_tools"], by["nios_tools"], by["nios_files"]]
-                     + ([by["board"]] if "board" in by else [])),
+        "source": source,
+        "simulate": _cap("Questa simulation", [by["questa_tools"], by["questa_license"]], [("design project", source)]),
+        "board": board,
+        # a Nios V run executes on the FPGA: it needs the board, but an unplugged board is the board's fault
+        "nios": _cap("Nios V software run", [by["nios_tools"], by["nios_files"]], [("design project", source), ("board", board)]),
     }
     return {"checked_at": time.time(), "checks": [asdict(c) for c in checks], "capabilities": caps,
             "altera_root": str(ALTERA_ROOT), "cable": JTAG_CABLE}

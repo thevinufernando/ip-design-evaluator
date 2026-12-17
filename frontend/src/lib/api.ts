@@ -1,4 +1,4 @@
-export type CheckState = 'ok' | 'warn' | 'error' | 'checking' | 'unknown'
+export type CheckState = 'ok' | 'warn' | 'error' | 'checking' | 'unknown' | 'blocked'
 
 export interface EnvCheck {
   id: string
@@ -15,12 +15,14 @@ export interface Capability {
   name: string
   state: CheckState
   reasons: string[]
+  /** capabilities this one is waiting for (their light shows the root cause) */
+  blocked_by: string[]
 }
 
 export interface EnvStatus {
   checked_at: number
   checks: EnvCheck[]
-  capabilities: Record<'simulate' | 'board' | 'nios', Capability>
+  capabilities: Record<'source' | 'simulate' | 'board' | 'nios', Capability>
   altera_root: string
   cable: string
 }

@@ -11,6 +11,7 @@ const DOT: Record<CheckState, string> = {
   error: 'bg-err-400 shadow-[0_0_10px_2px] shadow-err-400/50',
   checking: 'bg-mint-400 animate-pulse',
   unknown: 'bg-zinc-600',
+  blocked: 'bg-transparent ring-2 ring-inset ring-warn-400/80',
 }
 
 function StateIcon({ state }: { state: CheckState }) {
@@ -19,6 +20,7 @@ function StateIcon({ state }: { state: CheckState }) {
   if (state === 'warn') return <AlertTriangle className={`${cls} text-warn-400`} />
   if (state === 'error') return <XCircle className={`${cls} text-err-400`} />
   if (state === 'checking') return <Loader2 className={`${cls} animate-spin text-mint-400`} />
+  if (state === 'blocked') return <CircleDashed className={`${cls} text-warn-400`} />
   return <CircleDashed className={`${cls} text-zinc-500`} />
 }
 
@@ -53,15 +55,15 @@ export default function StatusLights({ open, onOpenChange, compact }: {
   const { status, error, recheck, rechecking } = useEnvStatus()
   const setOpen = onOpenChange
   const caps = status?.capabilities
-  const source = status?.checks.find((c) => c.id === 'source')
   const offline: CheckState = error ? 'error' : 'checking'
-  const tip = (c?: { reasons: string[] }) => (c && c.reasons.length ? c.reasons.join('\n') : 'ready')
+  const tip = (c?: { reasons: string[]; state: CheckState }) =>
+    !c ? (error ?? 'connecting…') : c.reasons.length ? c.reasons.join('\n') : c.state === 'ok' ? 'ready' : c.state
 
   return (
     <>
       <div className="flex items-center gap-2">
-        <Light label="Project" icon={<FolderGit2 className="size-3.5" />} state={source?.state ?? offline}
-          title={source?.detail ?? error ?? ''} compact={compact} onClick={() => setOpen(!open)} />
+        <Light label="Project" icon={<FolderGit2 className="size-3.5" />} state={caps?.source.state ?? offline}
+          title={caps?.source.state === 'ok' ? (status?.checks.find((c) => c.id === 'source')?.detail ?? 'ready') : tip(caps?.source)} compact={compact} onClick={() => setOpen(!open)} />
         <Light label="Simulator" icon={<Waves className="size-3.5" />} state={caps?.simulate.state ?? offline}
           title={tip(caps?.simulate)} compact={compact} onClick={() => setOpen(!open)} />
         <Light label="Board" icon={<Cpu className="size-3.5" />} state={caps?.board.state ?? offline}
