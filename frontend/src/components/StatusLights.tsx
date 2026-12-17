@@ -2,7 +2,6 @@ import { AnimatePresence, motion } from 'motion/react'
 import {
   AlertTriangle, CheckCircle2, CircleDashed, Cpu, FolderGit2, Loader2, MemoryStick, RefreshCw, Waves, X, XCircle,
 } from 'lucide-react'
-import { useState } from 'react'
 import type { CheckState, EnvCheck } from '../lib/api'
 import { useEnvStatus } from '../lib/useEnvStatus'
 
@@ -23,8 +22,8 @@ function StateIcon({ state }: { state: CheckState }) {
   return <CircleDashed className={`${cls} text-zinc-500`} />
 }
 
-function Light({ label, icon, state, title, onClick }: {
-  label: string; icon: React.ReactNode; state: CheckState; title: string; onClick: () => void
+function Light({ label, icon, state, title, compact, onClick }: {
+  label: string; icon: React.ReactNode; state: CheckState; title: string; compact: boolean; onClick: () => void
 }) {
   return (
     <button
@@ -33,7 +32,7 @@ function Light({ label, icon, state, title, onClick }: {
       className="group flex items-center gap-2 rounded-full border border-ink-600 bg-ink-800/80 px-3 py-1.5 text-xs text-zinc-300 transition hover:border-lab-700 hover:text-lab-300"
     >
       <span className="text-zinc-400 group-hover:text-lab-400">{icon}</span>
-      <span className="hidden sm:inline">{label}</span>
+      {!compact && <span>{label}</span>}
       <span className={`size-2 rounded-full ${DOT[state]}`} />
     </button>
   )
@@ -43,25 +42,32 @@ const GROUPS: [string, string][] = [
   ['source', 'Design project'], ['board', 'Board'], ['quartus', 'Quartus'], ['questa', 'Questa'], ['nios', 'Nios V'],
 ]
 
-export default function StatusLights() {
+/**
+ * Header status lights + the Environment panel. The panel is positioned against the header's inner
+ * container (the nearest positioned ancestor), right-aligned, so it always stays inside the page area,
+ * which App shifts left of the docked activity drawer.
+ */
+export default function StatusLights({ open, onOpenChange, compact }: {
+  open: boolean; onOpenChange: (open: boolean) => void; compact: boolean
+}) {
   const { status, error, recheck, rechecking } = useEnvStatus()
-  const [open, setOpen] = useState(false)
+  const setOpen = onOpenChange
   const caps = status?.capabilities
   const source = status?.checks.find((c) => c.id === 'source')
   const offline: CheckState = error ? 'error' : 'checking'
   const tip = (c?: { reasons: string[] }) => (c && c.reasons.length ? c.reasons.join('\n') : 'ready')
 
   return (
-    <div className="relative">
+    <>
       <div className="flex items-center gap-2">
         <Light label="Project" icon={<FolderGit2 className="size-3.5" />} state={source?.state ?? offline}
-          title={source?.detail ?? error ?? ''} onClick={() => setOpen(true)} />
+          title={source?.detail ?? error ?? ''} compact={compact} onClick={() => setOpen(!open)} />
         <Light label="Simulator" icon={<Waves className="size-3.5" />} state={caps?.simulate.state ?? offline}
-          title={tip(caps?.simulate)} onClick={() => setOpen(true)} />
+          title={tip(caps?.simulate)} compact={compact} onClick={() => setOpen(!open)} />
         <Light label="Board" icon={<Cpu className="size-3.5" />} state={caps?.board.state ?? offline}
-          title={tip(caps?.board)} onClick={() => setOpen(true)} />
+          title={tip(caps?.board)} compact={compact} onClick={() => setOpen(!open)} />
         <Light label="Nios V" icon={<MemoryStick className="size-3.5" />} state={caps?.nios.state ?? offline}
-          title={tip(caps?.nios)} onClick={() => setOpen(true)} />
+          title={tip(caps?.nios)} compact={compact} onClick={() => setOpen(!open)} />
       </div>
 
       <AnimatePresence>
@@ -71,7 +77,7 @@ export default function StatusLights() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -8, scale: 0.98 }}
             transition={{ duration: 0.18 }}
-            className="absolute right-0 z-50 mt-3 w-[min(92vw,34rem)] rounded-xl border border-ink-600 bg-ink-900/95 p-4 shadow-2xl shadow-black backdrop-blur"
+            className="absolute right-6 top-full z-50 mt-2 w-[min(34rem,calc(100%-3rem))] rounded-xl border border-ink-600 bg-ink-900/95 p-4 shadow-2xl shadow-black backdrop-blur"
           >
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-sm font-semibold text-lab-400">Environment</h2>
@@ -101,7 +107,7 @@ export default function StatusLights() {
           </motion.div>
         )}
       </AnimatePresence>
-    </div>
+    </>
   )
 }
 
