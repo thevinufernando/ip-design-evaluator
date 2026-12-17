@@ -1,4 +1,5 @@
 import { Cpu } from 'lucide-react'
+import ActivityPanel from './components/ActivityPanel'
 import StatusLights from './components/StatusLights'
 
 export default function App() {
@@ -11,7 +12,10 @@ export default function App() {
             <span className="text-xl font-semibold tracking-tight text-lab-400">VeriLab</span>
             <span className="hidden text-xs text-zinc-500 md:inline">IP design evaluator · DE0-Nano</span>
           </div>
-          <StatusLights />
+          <div className="flex items-center gap-2">
+            <StatusLights />
+            <ActivityPanel />
+          </div>
         </div>
       </header>
       <main className="mx-auto flex w-full max-w-7xl flex-1 items-center justify-center p-8 text-zinc-500">

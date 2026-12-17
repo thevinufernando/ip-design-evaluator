@@ -1,6 +1,8 @@
 """FastAPI application. Run: uvicorn verilab.main:app --reload (from backend/)."""
 from __future__ import annotations
 
+import asyncio
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -11,19 +13,24 @@ from . import __version__
 from . import envcheck
 from .api_data import router as data_router
 from .api_env import router as env_router
+from .api_jobs import router as jobs_router
+from .jobs import manager as job_manager
 from .config import FRONTEND_DIST, SOURCE_ROOT, ensure_runtime
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     ensure_runtime()
-    envcheck.start_slow_checks(deep=True)   # versions + Questa licence, in the background
+    job_manager.bind_loop(asyncio.get_running_loop())
+    if not os.environ.get("VERILAB_SKIP_STARTUP_CHECKS"):
+        envcheck.start_slow_checks(deep=True)   # versions + Questa licence, in the background
     yield
 
 
 app = FastAPI(title="VeriLab", version=__version__, lifespan=lifespan)
 app.include_router(data_router)
 app.include_router(env_router)
+app.include_router(jobs_router)
 
 
 @app.get("/api/health")
