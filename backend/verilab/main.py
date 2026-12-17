@@ -8,16 +8,22 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
+from . import envcheck
+from .api_data import router as data_router
+from .api_env import router as env_router
 from .config import FRONTEND_DIST, SOURCE_ROOT, ensure_runtime
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     ensure_runtime()
+    envcheck.start_slow_checks(deep=True)   # versions + Questa licence, in the background
     yield
 
 
 app = FastAPI(title="VeriLab", version=__version__, lifespan=lifespan)
+app.include_router(data_router)
+app.include_router(env_router)
 
 
 @app.get("/api/health")

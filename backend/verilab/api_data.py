@@ -1,0 +1,133 @@
+"""REST endpoints for the STORED (pre-computed) results. Every response states its provenance."""
+from __future__ import annotations
+
+import mimetypes
+
+from fastapi import APIRouter, HTTPException, Query
+from fastapi.responses import FileResponse
+
+from .data import source as src
+from .data.files import SourceFileMissing
+
+router = APIRouter(prefix="/api", tags=["stored"])
+
+
+def _stored(data, **extra) -> dict:
+    meta = src.source_meta()
+    return {"origin": "stored", "commit": meta["commit_short"], "commit_date": meta["commit_date"], **extra, "data": data}
+
+
+def _call(fn, *args, **kw):
+    try:
+        return fn(*args, **kw)
+    except src.NotFound as e:
+        raise HTTPException(404, str(e)) from e
+    except SourceFileMissing as e:
+        raise HTTPException(404, f"source file missing: {e}") from e
+    except PermissionError as e:
+        raise HTTPException(403, str(e)) from e
+
+
+@router.get("/meta")
+def meta() -> dict:
+    reg = src.registry()
+    return {"source": src.source_meta(), "device": reg["device"]}
+
+
+@router.get("/blocks")
+def blocks() -> dict:
+    return _stored(src.blocks())
+
+
+@router.get("/blocks/{block}/designs")
+def designs(block: str) -> dict:
+    return _stored(_call(src.designs, block))
+
+
+@router.get("/blocks/{block}/summary")
+def summary(block: str) -> dict:
+    return _stored(_call(src.summary, block), source=_call(src.block_def, block)["summary"])
+
+
+@router.get("/blocks/{block}/sweeps")
+def sweeps(block: str, project: str | None = None) -> dict:
+    return _stored(_call(src.sweeps, block, project))
+
+
+@router.get("/blocks/{block}/board")
+def board(block: str, project: str | None = None) -> dict:
+    return _stored(_call(src.board_results, block, project))
+
+
+@router.get("/blocks/{block}/board/{name}")
+def board_record(block: str, name: str) -> dict:
+    return _stored(_call(src.board_record, block, name))
+
+
+@router.get("/blocks/{block}/delay")
+def delay(block: str, project: str | None = None) -> dict:
+    return _stored(_call(src.delay_results, block, project))
+
+
+@router.get("/blocks/{block}/delay/{name}")
+def delay_curve(block: str, name: str) -> dict:
+    return _stored(_call(src.delay_curve, block, name))
+
+
+@router.get("/blocks/{block}/sim")
+def sim(block: str, project: str | None = None) -> dict:
+    return _stored(_call(src.sim_results, block, project))
+
+
+@router.get("/blocks/{block}/builds")
+def builds(block: str) -> dict:
+    return _stored(_call(src.builds, block))
+
+
+@router.get("/blocks/{block}/verification")
+def verification(block: str) -> dict:
+    return _stored(_call(src.verification, block))
+
+
+@router.get("/blocks/{block}/figures")
+def figures(block: str) -> dict:
+    return _stored(_call(src.figures, block))
+
+
+@router.get("/software/baseline")
+def software_baseline() -> dict:
+    return _stored(_call(src.software_baseline))
+
+
+@router.get("/software/raw")
+def software_raw(name: str | None = None) -> dict:
+    return _stored(_call(src.software_raw, name))
+
+
+@router.get("/software/vs-hw")
+def software_vs_hw() -> dict:
+    return _stored(_call(src.software_vs_hw))
+
+
+@router.get("/software/system")
+def software_system() -> dict:
+    return _stored(_call(src.nios_system))
+
+
+@router.get("/reports")
+def reports() -> dict:
+    return _stored(src.reports())
+
+
+@router.get("/reports/{report_id}")
+def report(report_id: str) -> dict:
+    return _stored(_call(src.report, report_id))
+
+
+@router.get("/source-file")
+def source_file(path: str = Query(..., description="path relative to the source project")) -> FileResponse:
+    f = _call(src.source_file, path)
+    media = mimetypes.guess_type(f.name)[0] or "text/plain"
+    if f.suffix.lower() in {".sv", ".svh", ".v", ".c", ".h", ".tcl", ".sdc", ".py", ".md"}:
+        media = "text/plain; charset=utf-8"
+    return FileResponse(f, media_type=media)

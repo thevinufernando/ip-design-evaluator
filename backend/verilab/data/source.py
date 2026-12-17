@@ -1,0 +1,395 @@
+"""Stored results of the source project, organised by block and design.
+
+Everything here only READS below SOURCE_ROOT. Values come straight from the committed CSV/JSON
+files; this module adds labels (design key, project, parsed config) but never re-derives
+measured numbers.
+"""
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import time
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+from ..config import SOURCE_ROOT
+from .files import SourceFileMissing, parse_config, read_csv, read_json, read_text, rel, resolve
+
+REGISTRY_PATH = Path(__file__).resolve().parents[1] / "registry.json"
+BOARD_NAME = re.compile(r"^(?P<prefix>[a-z0-9_]+?)_(?P<wa>\d+)x(?P<wb>\d+)_(?P<signs>[us]{2})(?:_(?P<suffix>[a-z0-9_]+))?$")
+SERVABLE = {".svg", ".png", ".jpg", ".jpeg", ".gif", ".md", ".sv", ".svh", ".v", ".c", ".h", ".csv",
+            ".json", ".tcl", ".sdc", ".py", ".txt"}
+
+
+class NotFound(LookupError):
+    pass
+
+
+# --------------------------------------------------------------------------- registry
+@lru_cache(maxsize=1)
+def _registry_cached(mtime: int) -> dict:
+    return json.loads(REGISTRY_PATH.read_text(encoding="utf-8"))
+
+
+def registry() -> dict:
+    return _registry_cached(REGISTRY_PATH.stat().st_mtime_ns)
+
+
+def block_def(block: str) -> dict:
+    for b in registry()["blocks"]:
+        if b["id"] == block:
+            return b
+    raise NotFound(f"unknown block '{block}'")
+
+
+def project_def(block: str, project: str) -> dict:
+    for p in block_def(block)["projects"]:
+        if p["id"] == project:
+            return p
+    raise NotFound(f"unknown project '{project}' in block '{block}'")
+
+
+def _exists(relpath: str) -> bool:
+    return resolve(relpath).exists()
+
+
+# --------------------------------------------------------------------------- provenance
+_meta_cache: dict[str, Any] = {"t": 0.0, "v": None}
+
+
+def source_meta() -> dict:
+    """Commit of the source project (read-only git queries; no `git status`, which may rewrite the index)."""
+    if _meta_cache["v"] is not None and time.time() - _meta_cache["t"] < 30:
+        return _meta_cache["v"]
+    meta: dict[str, Any] = {"root": str(SOURCE_ROOT), "found": (SOURCE_ROOT / "README.md").is_file(),
+                            "commit": None, "commit_short": None, "commit_date": None, "commit_subject": None}
+    try:
+        out = subprocess.run(["git", "-C", str(SOURCE_ROOT), "--no-optional-locks", "log", "-1",
+                              "--format=%H%x1f%h%x1f%cI%x1f%s"], capture_output=True, text=True, timeout=10)
+        if out.returncode == 0 and out.stdout.strip():
+            h, hs, date, subj = out.stdout.strip().split("\x1f", 3)
+            meta.update(commit=h, commit_short=hs, commit_date=date, commit_subject=subj)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    _meta_cache.update(t=time.time(), v=meta)
+    return meta
+
+
+# --------------------------------------------------------------------------- design attribution
+def _matches(match: dict, row: dict, params: dict) -> bool:
+    for k, v in match.items():
+        if k == "revision":
+            if row.get("revision") is not None and str(row["revision"]) != v:
+                return False
+            continue
+        if str(params.get(k)) != v:
+            return False
+    return True
+
+
+def design_for_params(block: str, project: str, row: dict, params: dict) -> str | None:
+    for d in block_def(block)["designs"]:
+        if d.get("project") != project:
+            continue
+        if any(_matches(m, row, params) for m in d.get("sweep_match", [{}])):
+            return d["key"]
+    return None
+
+
+def parse_board_name(block: str, project: str, name: str) -> dict:
+    """'probe_dad_32x32_uu' -> design 'dad', probe True, wa 32, wb 32, signs 'uu'."""
+    m = BOARD_NAME.match(name)
+    if not m:
+        return {"design": None}
+    prefixes = project_def(block, project).get("board_prefixes", {})
+    prefix = m["prefix"]
+    design = prefixes.get(prefix)
+    return {"design": design, "prefix": prefix, "probe": prefix.startswith("probe"),
+            "wa": int(m["wa"]), "wb": int(m["wb"]), "signs": m["signs"],
+            "a_signed": m["signs"][0] == "s", "b_signed": m["signs"][1] == "s", "suffix": m["suffix"]}
+
+
+# --------------------------------------------------------------------------- blocks
+def blocks() -> list[dict]:
+    out = []
+    for b in registry()["blocks"]:
+        has_data = _exists(b["summary"])
+        out.append({k: v for k, v in b.items() if k not in ("projects", "designs")} | {
+            "status": "active" if has_data and b["designs"] else "planned",
+            "folder_exists": _exists(b["folder"]),
+            "n_designs": len(b["designs"]),
+            "projects": [p["id"] for p in b["projects"]],
+        })
+    return out
+
+
+def designs(block: str) -> list[dict]:
+    return block_def(block)["designs"]
+
+
+def summary(block: str) -> list[dict]:
+    b = block_def(block)
+    rows = read_csv(resolve(b["summary"]))
+    colors = {d["key"]: d.get("color") for d in b["designs"]}
+    for r in rows:
+        r["color"] = colors.get(r.get("design"))
+    return rows
+
+
+def _project_rows(block: str, filename: str, project: str | None = None) -> list[tuple[dict, list[dict]]]:
+    out = []
+    for p in block_def(block)["projects"]:
+        if project and p["id"] != project:
+            continue
+        f = resolve(f"{p['folder']}/results/{filename}")
+        if f.exists():
+            out.append((p, read_csv(f)))
+    return out
+
+
+def sweeps(block: str, project: str | None = None) -> list[dict]:
+    rows = []
+    for p in block_def(block)["projects"]:
+        if project and p["id"] != project:
+            continue
+        for fn in p.get("sweeps", []):
+            f = resolve(f"{p['folder']}/results/{fn}")
+            if not f.exists():
+                continue
+            for r in read_csv(f):
+                params = parse_config(r.get("config"))
+                r.update(project=p["id"], sweep_file=fn, params=params,
+                         design=design_for_params(block, p["id"], r, params))
+                rows.append(r)
+    return rows
+
+
+def board_results(block: str, project: str | None = None) -> list[dict]:
+    rows = []
+    for p, data in _project_rows(block, "board_results.csv", project):
+        for r in data:
+            r.update(project=p["id"], **{f"parsed_{k}": v for k, v in parse_board_name(block, p["id"], r["name"]).items()})
+            r["design"] = r.pop("parsed_design")
+            rows.append(r)
+    return rows
+
+
+def _find_project_file(block: str, sub: str, name: str) -> tuple[dict, Path]:
+    if not re.fullmatch(r"[A-Za-z0-9_\-]+", name):
+        raise NotFound(f"bad name '{name}'")
+    for p in block_def(block)["projects"]:
+        f = resolve(f"{p['folder']}/results/{sub}/{name}.json")
+        if f.exists():
+            return p, f
+    raise NotFound(f"no {sub} record '{name}' in block '{block}'")
+
+
+def board_record(block: str, name: str) -> dict:
+    p, f = _find_project_file(block, "board", name)
+    rec = dict(read_json(f))
+    rec.pop("sof", None)                    # absolute build path: not useful to the UI
+    rec.update(project=p["id"], **parse_board_name(block, p["id"], name))
+    return rec
+
+
+def delay_results(block: str, project: str | None = None) -> list[dict]:
+    rows = []
+    for p, data in _project_rows(block, "delay_results.csv", project):
+        for r in data:
+            info = parse_board_name(block, p["id"], r["name"])
+            r.update(project=p["id"], design=info["design"], suffix=info.get("suffix"))
+            rows.append(r)
+    return rows
+
+
+def _curve(points: dict) -> list[dict]:
+    out = []
+    for ns, v in points.items():
+        n = v.get("n") or 0
+        out.append({"ns": float(ns), "err": v.get("err"), "ref_err": v.get("ref_err"), "n": n,
+                    "frac": (v["err"] / n) if n and v.get("err") is not None else None})
+    return sorted(out, key=lambda x: x["ns"])
+
+
+def delay_curve(block: str, name: str) -> dict:
+    p, f = _find_project_file(block, "delay", name)
+    rec = dict(read_json(f))
+    rec["coarse"] = _curve(rec.get("coarse", {}))
+    rec["fine"] = _curve(rec.get("fine", {}))
+    rec.update(project=p["id"], **parse_board_name(block, p["id"], name))
+    return rec
+
+
+def sim_results(block: str, project: str | None = None) -> list[dict]:
+    rows = []
+    for p, data in _project_rows(block, "sim_summary.csv", project):
+        for r in data:
+            params = parse_config(r.get("params"))
+            r.update(project=p["id"], params_parsed=params, design=design_for_params(block, p["id"], r, params))
+            rows.append(r)
+    return rows
+
+
+def builds(block: str) -> list[dict]:
+    """Every board configuration of the block: its parameters (board.json), whether its .sof exists
+    (live runs use only existing bitstreams), its build cost/timing and its stored board result."""
+    results = {r["name"]: r for r in board_results(block)}
+    delays = {r["name"]: r for r in delay_results(block)}
+    out = []
+    for p in block_def(block)["projects"]:
+        bj = resolve(f"{p['folder']}/scripts/board.json")
+        if not bj.exists():
+            continue
+        spec = read_json(bj)
+        bfile = resolve(f"{p['folder']}/{spec.get('builds_csv', 'results/board_builds.csv')}")
+        bcost = {r["config"]: r for r in read_csv(bfile)} if bfile.exists() else {}
+        for c in spec.get("configs", []):
+            name = c["name"]
+            sof = resolve(f"{p['folder']}/output_files/board/{name}.sof")
+            cost = bcost.get(name, {})
+            out.append({
+                "name": name, "project": p["id"], "revision": spec.get("revision"),
+                "params": {k: v for k, v in c.items() if k != "name"},
+                **parse_board_name(block, p["id"], name),
+                "probe": bool(c.get("PROBE")),
+                "sof_available": sof.exists(),
+                "sof": rel(sof) if sof.exists() else None,
+                "build_status": cost.get("status"),
+                "build_le": cost.get("le_total"), "build_fmax_mhz": cost.get("fmax_slow_85c_mhz"),
+                "build_worst_slack_ns": cost.get("worst_slack_ns"),
+                "has_board_result": name in results, "has_delay_result": name in delays,
+            })
+    return out
+
+
+def verification(block: str) -> dict:
+    sims = sim_results(block)
+    board = board_results(block)
+    delay = delay_results(block)
+    per_project: dict[str, dict] = {}
+    for r in sims:
+        d = per_project.setdefault(r["project"], {"sim_configs": 0, "sim_pass": 0, "sim_vectors": 0, "sim_errors": 0})
+        d["sim_configs"] += 1
+        d["sim_pass"] += r.get("status") == "PASS"
+        d["sim_vectors"] += r.get("vectors") or 0
+        d["sim_errors"] += r.get("errors") or 0
+    for r in board:
+        d = per_project.setdefault(r["project"], {})
+        d["board_configs"] = d.get("board_configs", 0) + 1
+        d["board_vectors"] = d.get("board_vectors", 0) + (r.get("vectors_checked") or 0)
+        d["board_errors"] = d.get("board_errors", 0) + (r.get("errors") or 0)
+    for r in delay:
+        d = per_project.setdefault(r["project"], {})
+        d["delay_probes"] = d.get("delay_probes", 0) + 1
+    totals = {
+        "sim_configs": len(sims),
+        "sim_pass": sum(r.get("status") == "PASS" for r in sims),
+        "sim_vectors": sum(r.get("vectors") or 0 for r in sims),
+        "sim_errors": sum(r.get("errors") or 0 for r in sims),
+        "board_configs": len(board),
+        "board_vectors": sum(r.get("vectors_checked") or 0 for r in board),
+        "board_errors": sum(r.get("errors") or 0 for r in board),
+        "delay_probes": len(delay),
+        "delay_fail": sum(r.get("status") != "PASS" for r in delay),
+    }
+    if block == "multiplier":
+        sw = software_baseline()
+        totals["sw_vectors"] = sum(r.get("vectors") or 0 for r in sw)
+        totals["sw_errors"] = sum(r.get("errors") or 0 for r in sw)
+    return {"totals": totals, "per_project": per_project}
+
+
+# --------------------------------------------------------------------------- software baseline
+def _sw() -> dict:
+    return registry()["software"]
+
+
+def software_baseline() -> list[dict]:
+    return read_csv(resolve(f"{_sw()['results']}/sw_baseline.csv"))
+
+
+def software_raw(name: str | None = None) -> list[dict]:
+    rows = read_csv(resolve(f"{_sw()['results']}/sw_raw.csv"))
+    return [r for r in rows if name is None or r["name"] == name]
+
+
+def software_vs_hw() -> list[dict]:
+    return read_csv(resolve(f"{_sw()['results']}/sw_vs_hw.csv"))
+
+
+def _num(s: str) -> float:
+    return float(s.replace(",", ""))
+
+
+def nios_system() -> dict:
+    """Cost and Fmax of the Nios V/m system, parsed from the Quartus reports of the source project."""
+    sw = _sw()
+    out: dict[str, Any] = {"source": {}}
+    fs = resolve(sw["fit_summary"])
+    if fs.exists():
+        t = read_text(fs)
+        for key, pat in (("le", r"Total logic elements : ([\d,]+)"), ("registers", r"Total registers : ([\d,]+)"),
+                         ("memory_bits", r"Total memory bits : ([\d,]+)"), ("device", r"Device : (\S+)")):
+            m = re.search(pat, t)
+            if m:
+                out[key] = m[1] if key == "device" else int(_num(m[1]))
+        out["source"]["fit_summary"] = sw["fit_summary"]
+    fr = resolve(sw["fit_report"])
+    if fr.exists():
+        m = re.search(r"; M9Ks\s+; (\d+) / (\d+)", read_text(fr))
+        if m:
+            out["m9k"] = int(m[1])
+            out["source"]["fit_report"] = sw["fit_report"]
+    sta = resolve(sw["sta_report"])
+    if sta.exists():
+        t = read_text(sta)
+        i = t.find("; Slow 1200mV 85C Model Fmax Summary")       # the panel, not the table of contents
+        m = re.search(r";\s*([\d.]+) MHz\s*;\s*[\d.]+ MHz\s*;\s*CLOCK_50", t[i:]) if i >= 0 else None
+        if m:
+            out["fmax_mhz"] = float(m[1])
+            out["source"]["sta_report"] = sw["sta_report"]
+    return out
+
+
+# --------------------------------------------------------------------------- reports and files
+def reports() -> list[dict]:
+    return [r | {"available": _exists(r["path"])} for r in registry()["reports"]]
+
+
+def report(report_id: str) -> dict:
+    for r in registry()["reports"]:
+        if r["id"] == report_id:
+            f = resolve(r["path"])
+            if not f.exists():
+                raise NotFound(f"report file missing: {r['path']}")
+            base = Path(r["path"]).parent.as_posix()
+            return r | {"markdown": read_text(f), "base": "" if base == "." else base}
+    raise NotFound(f"unknown report '{report_id}'")
+
+
+def figures(block: str) -> list[dict]:
+    out = []
+    folders = [block_def(block)["figures"]] + [f"{p['folder']}/report/figures" for p in block_def(block)["projects"]]
+    if block == "multiplier":
+        folders.append(f"{_sw()['folder']}/report/figures")
+    for folder in folders:
+        d = resolve(folder)
+        if d.is_dir():
+            out += [{"path": rel(f), "name": f.stem, "folder": folder} for f in sorted(d.glob("*.svg"))]
+    return out
+
+
+def source_file(relpath: str) -> Path:
+    """A file of the source project the UI may display (figures, RTL, C, reports, data)."""
+    f = resolve(relpath)
+    if f.suffix.lower() not in SERVABLE or not f.is_file():
+        raise NotFound(f"not a servable source file: {relpath}")
+    parts = set(Path(relpath).parts)
+    if parts & {".git", "db", "incremental_db", "output_files", "work", ".claude"} or f.name == "CLAUDE.md":
+        raise NotFound(f"not a servable source file: {relpath}")
+    return f
+
+
+__all__ = ["NotFound", "SourceFileMissing"]

@@ -1,0 +1,144 @@
+{
+  "_comment": "VeriLab block/design registry. Describes WHERE the data of each block lives in the source project and how result rows map to design keys. Holds no measured numbers: those are read from the source files at runtime. Paths are relative to SOURCE_ROOT. Colours follow HANDOFF.md 5.4 (keys marked 'extra' are VeriLab additions).",
+  "device": {
+    "board": "Terasic DE0-Nano",
+    "fpga": "Cyclone IV E EP4CE22F17C6N",
+    "logic_elements": 22320,
+    "m9k_blocks": 66,
+    "clock_mhz": 50
+  },
+  "software": {
+    "label": "Nios V/m software baseline",
+    "folder": "nios-v_software_baseline",
+    "results": "nios-v_software_baseline/results",
+    "report": "nios-v_software_baseline/report/REPORT.md",
+    "fit_summary": "nios-v_software_baseline/output_files/niosv_baseline.fit.summary",
+    "fit_report": "nios-v_software_baseline/output_files/niosv_baseline.fit.rpt",
+    "sta_report": "nios-v_software_baseline/output_files/niosv_baseline.sta.rpt",
+    "sources": ["nios-v_software_baseline/sw/src/mul_sw.c", "nios-v_software_baseline/sw/src/mul_sw.h", "nios-v_software_baseline/sw/src/main.c"]
+  },
+  "reports": [
+    {"id": "overview", "title": "Project overview", "path": "README.md"},
+    {"id": "multiplier", "title": "Multiplier block", "path": "multiplier/README.md", "block": "multiplier"},
+    {"id": "multiplier-analysis", "title": "Cross-design analysis", "path": "multiplier/analysis/ANALYSIS_REPORT.md", "block": "multiplier"},
+    {"id": "shift-and-add", "title": "Combinational shift-and-add", "path": "multiplier/shift_and_add_core/report/REPORT.md", "block": "multiplier"},
+    {"id": "sequential", "title": "Sequential multipliers", "path": "multiplier/sequential_multiplier/report/REPORT.md", "block": "multiplier"},
+    {"id": "array", "title": "Array multiplier", "path": "multiplier/array_multiplier/report/REPORT.md", "block": "multiplier"},
+    {"id": "tree", "title": "Tree multipliers (Wallace / Dadda)", "path": "multiplier/tree_multiplier/report/REPORT.md", "block": "multiplier"},
+    {"id": "software", "title": "Software baseline on Nios V/m", "path": "nios-v_software_baseline/report/REPORT.md", "block": "multiplier"}
+  ],
+  "blocks": [
+    {
+      "id": "multiplier",
+      "label": "Integer multiplier",
+      "folder": "multiplier",
+      "summary": "multiplier/analysis/summary.csv",
+      "figures": "multiplier/analysis/figures",
+      "widths": [8, 16, 32, 64, 128],
+      "inputs": {"kind": "binary", "operands": ["a", "b"], "symbol": "×", "result_bits": "wa+wb"},
+      "projects": [
+        {
+          "id": "shift_and_add_core",
+          "folder": "multiplier/shift_and_add_core",
+          "sweeps": ["quartus_sweep.csv", "quartus_sweep_mixed.csv"],
+          "board_prefixes": {"same": "sa", "mixed": "sa", "probe": "sa"}
+        },
+        {
+          "id": "sequential_multiplier",
+          "folder": "multiplier/sequential_multiplier",
+          "sweeps": ["quartus_sweep.csv"],
+          "board_prefixes": {"v1": "v1", "v2": "v2", "r2": "r2", "r4": "r4", "r8": "r8"}
+        },
+        {
+          "id": "array_multiplier",
+          "folder": "multiplier/array_multiplier",
+          "sweeps": ["quartus_sweep.csv"],
+          "board_prefixes": {"arr": "arr", "probe": "arr"}
+        },
+        {
+          "id": "tree_multiplier",
+          "folder": "multiplier/tree_multiplier",
+          "sweeps": ["quartus_sweep.csv"],
+          "board_prefixes": {"wal": "wal", "dad": "dad", "probe_wal": "wal", "probe_dad": "dad"}
+        }
+      ],
+      "designs": [
+        {"key": "sa", "label": "Shift-and-add (comb.)", "kind": "comb", "project": "shift_and_add_core",
+         "sweep_match": [{"revision": "shift_and_add_core"}, {"revision": "shift_and_add_mixed"}],
+         "color": "#00b894", "principle": "One ripple-carry adder per multiplier bit, chained; same-width and WA×WB versions",
+         "rtl": ["multiplier/shift_and_add_core/rtl/same_width/mult_shift_add_comb.sv", "multiplier/shift_and_add_core/rtl/same_width/shift_and_add_core.sv",
+                 "multiplier/shift_and_add_core/rtl/mixed_width/mult_shift_add_mixed_core.sv", "multiplier/shift_and_add_core/rtl/mixed_width/mult_shift_add_mixed.sv",
+                 "multiplier/shift_and_add_core/rtl/mixed_width/shift_and_add_mixed.sv"],
+         "report": "shift-and-add"},
+        {"key": "v1", "label": "Sequential v1 (textbook)", "kind": "seq", "project": "sequential_multiplier", "bits_per_cycle": 1,
+         "sweep_match": [{"VARIANT": "1"}], "color": "#5b8def", "color_extra": true,
+         "principle": "One bit per cycle, 2W-bit adder, shifting multiplicand",
+         "rtl": ["multiplier/sequential_multiplier/rtl/v1_textbook/seq_mult_v1.sv", "multiplier/sequential_multiplier/rtl/sequential_multiplier.sv"],
+         "report": "sequential"},
+        {"key": "v2", "label": "Sequential v2 (single adder)", "kind": "seq", "project": "sequential_multiplier", "bits_per_cycle": 1,
+         "sweep_match": [{"VARIANT": "2"}], "color": "#257de0",
+         "principle": "One bit per cycle, one (W+1)-bit adder, product register shifts right",
+         "rtl": ["multiplier/sequential_multiplier/rtl/v2_single_adder/seq_mult_v2.sv", "multiplier/sequential_multiplier/rtl/sequential_multiplier.sv"],
+         "report": "sequential"},
+        {"key": "r2", "label": "Radix-4 (2 bits/cycle)", "kind": "seq", "project": "sequential_multiplier", "bits_per_cycle": 2,
+         "sweep_match": [{"VARIANT": "3", "BITS_PER_CYCLE": "2"}], "color": "#b46cf0", "color_extra": true,
+         "principle": "2 bits per cycle with 2 chained adders",
+         "rtl": ["multiplier/sequential_multiplier/rtl/v3_radix/seq_mult_radix.sv", "multiplier/sequential_multiplier/rtl/sequential_multiplier.sv"],
+         "report": "sequential"},
+        {"key": "r4", "label": "Radix-16 (4 bits/cycle)", "kind": "seq", "project": "sequential_multiplier", "bits_per_cycle": 4,
+         "sweep_match": [{"VARIANT": "3", "BITS_PER_CYCLE": "4"}], "color": "#e0569b", "color_extra": true,
+         "principle": "4 bits per cycle with 4 chained adders",
+         "rtl": ["multiplier/sequential_multiplier/rtl/v3_radix/seq_mult_radix.sv", "multiplier/sequential_multiplier/rtl/sequential_multiplier.sv"],
+         "report": "sequential"},
+        {"key": "r8", "label": "Radix-256 (8 bits/cycle)", "kind": "seq", "project": "sequential_multiplier", "bits_per_cycle": 8,
+         "sweep_match": [{"VARIANT": "3", "BITS_PER_CYCLE": "8"}], "color": "#f47230",
+         "principle": "8 bits per cycle with 8 chained adders",
+         "rtl": ["multiplier/sequential_multiplier/rtl/v3_radix/seq_mult_radix.sv", "multiplier/sequential_multiplier/rtl/sequential_multiplier.sv"],
+         "report": "sequential"},
+        {"key": "arr", "label": "Array (carry-save)", "kind": "comb", "project": "array_multiplier",
+         "sweep_match": [{}], "color": "#f2a600",
+         "principle": "W rows of full adders, carries passed diagonally, one final carry-chain adder; modified Baugh-Wooley for signed",
+         "rtl": ["multiplier/array_multiplier/rtl/array_mult_core.sv", "multiplier/array_multiplier/rtl/array_mult.sv", "multiplier/array_multiplier/rtl/array_multiplier.sv"],
+         "report": "array"},
+        {"key": "wal", "label": "Wallace tree", "kind": "comb", "project": "tree_multiplier",
+         "sweep_match": [{"TREE": "0"}], "color": "#8a8a8a",
+         "principle": "Same partial products, column-wise reduction in log-depth stages (greedy)",
+         "rtl": ["multiplier/tree_multiplier/rtl/tree_mult_core.sv", "multiplier/tree_multiplier/rtl/tree_mult.sv", "multiplier/tree_multiplier/rtl/tree_multiplier.sv"],
+         "report": "tree"},
+        {"key": "dad", "label": "Dadda tree", "kind": "comb", "project": "tree_multiplier",
+         "sweep_match": [{"TREE": "1"}], "color": "#ee7fac",
+         "principle": "Minimal adders per stage, targets 2, 3, 4, 6, 9, 13, 19, 28, 42, 63, …",
+         "rtl": ["multiplier/tree_multiplier/rtl/tree_mult_core.sv", "multiplier/tree_multiplier/rtl/tree_mult.sv", "multiplier/tree_multiplier/rtl/tree_multiplier.sv"],
+         "report": "tree"},
+        {"key": "c_sw", "label": "Software: compiler *", "kind": "sw", "project": null, "sw_impl": "c",
+         "color": "#191919", "principle": "C * on Nios V/m (RV32I, no multiply instruction): libgcc shift-and-add loop",
+         "rtl": [], "sources": ["nios-v_software_baseline/sw/src/mul_sw.c"], "report": "software"},
+        {"key": "sa_sw", "label": "Software: hand-written shift-and-add", "kind": "sw", "project": null, "sw_impl": "shift_add",
+         "color": "#666666", "principle": "The sequential v2 algorithm in C, multi-word",
+         "rtl": [], "sources": ["nios-v_software_baseline/sw/src/mul_sw.c"], "report": "software"}
+      ]
+    },
+    {
+      "id": "divider",
+      "label": "Integer divider",
+      "folder": "divider",
+      "summary": "divider/analysis/summary.csv",
+      "figures": "divider/analysis/figures",
+      "widths": [8, 16, 32, 64, 128],
+      "inputs": {"kind": "binary", "operands": ["dividend", "divisor"], "symbol": "÷", "result_bits": "quotient+remainder"},
+      "projects": [],
+      "designs": []
+    },
+    {
+      "id": "matrix",
+      "label": "Matrix multiplier",
+      "folder": "matrix_multiplier",
+      "summary": "matrix_multiplier/analysis/summary.csv",
+      "figures": "matrix_multiplier/analysis/figures",
+      "sizes": [3, 5, 7],
+      "inputs": {"kind": "matrix", "operands": ["A", "B"], "symbol": "×"},
+      "projects": [],
+      "designs": []
+    }
+  ]
+}

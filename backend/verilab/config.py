@@ -9,6 +9,13 @@ SOURCE_ROOT = Path(os.environ.get("VERILAB_SOURCE_ROOT", r"D:\Projects\ip_design
 RUNTIME_DIR = Path(os.environ.get("VERILAB_RUNTIME_DIR", APP_ROOT / "runtime")).resolve()
 FRONTEND_DIST = APP_ROOT / "frontend" / "dist"
 
+# Altera tool installation (Quartus, Questa, Nios V / RiscFree). QUARTUS_ROOTDIR points at ...\quartus.
+_q = os.environ.get("VERILAB_ALTERA_ROOT") or (str(Path(os.environ["QUARTUS_ROOTDIR"]).parent)
+                                               if os.environ.get("QUARTUS_ROOTDIR") else r"D:\Quartus_Prime_Lite")
+ALTERA_ROOT = Path(_q)
+JTAG_CABLE = os.environ.get("VERILAB_JTAG_CABLE", "USB-Blaster [USB-0]")
+EXPECTED_JTAG_ID = "020F30DD"        # EP4CE22 (DE0-Nano) IDCODE
+
 
 def ensure_runtime() -> Path:
     """Create the app's own scratch folder (gitignored) for tool runs, logs and builds."""
