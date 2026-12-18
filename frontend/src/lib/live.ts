@@ -100,6 +100,31 @@ export interface SimResult {
   timing: { compiled: boolean; compile_s: number; sim_s: number }
 }
 
+export interface NiosStored { net_min: number; net_mean: number; net_max: number; vectors: number; errors: number; cal_cycles: number }
+
+export interface NiosPlan {
+  a: string; b: string; width: number; signed: boolean; routines: string[]; repeat: number
+  operands: { a: Bits; b: Bits }; expected: Bits; stored: Record<string, NiosStored>
+}
+
+export interface NiosRoutineResult {
+  name: string; impl: 'compiler' | 'shift_add'; label: string
+  product: Bits; match: boolean; raw_cycles: number[]; net_cycles: number[]; net_min: number; net_max: number
+  deterministic: boolean; time_us: number; stored: NiosStored | null; within_stored_range: boolean | null
+  stored_same_vector: { idx: number; kind: string; net_cycles: number; equal: boolean } | null
+}
+
+export interface NiosResult {
+  target: 'nios'; label: string; width: number; signed: boolean
+  operands: { a: Bits; b: Bits }; expected: Bits
+  routines: NiosRoutineResult[]; all_correct: boolean
+  calibration: { cycles: number[]; median: number; stored: number | null }
+  clk_mhz: number
+  hardware_reference: { design: string; label: string; width: number; board_latency_cycles: number; board_source: string } | null
+  program: { identical_to_baseline: boolean | null; reference_build: boolean; size: { text: number; data: number; bss: number } | null; cached: boolean }
+  timing: { programmed: boolean; build_cached: boolean; build_s: number; program_s?: number; server_s?: number; gdb_s?: number }
+}
+
 /** Split a long decimal string in groups of 3 with thin spaces for reading. */
 export function groupDigits(v: string): string {
   const neg = v.startsWith('-')

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import re
 import threading
 import time
@@ -129,9 +130,9 @@ def _tool_checks() -> list[Check]:
     groups = {   # check group -> (label, [(tool, folder group in tools.TOOL_DIRS)])
         "quartus": ("Quartus tools", [(t, "quartus") for t in ("quartus_pgm", "quartus_stp", "jtagconfig", "quartus_sh")]),
         "questa": ("Questa tools", [(t, "questa") for t in ("vlib", "vlog", "vsim")]),
-        "nios": ("Nios V toolchain", [(t, "niosv") for t in ("niosv-bsp", "niosv-app", "niosv-download",
-                                                            "riscv32-unknown-elf-gcc", "cmake", "make")]
-                 + [("juart-terminal", "quartus")]),
+        # VeriLab's Nios program: BSP + CMake build, GDB through the Ashling server (no JTAG UART terminal)
+        "nios": ("Nios V toolchain", [(t, "niosv") for t in ("niosv-bsp", "riscv32-unknown-elf-gcc", "riscv32-unknown-elf-gdb",
+                                                            "riscv32-unknown-elf-objdump", "ash-riscv-gdb-server", "cmake", "make")]),
     }
     out = []
     for grp, (label, tools) in groups.items():
@@ -161,10 +162,25 @@ def _source_checks() -> list[Check]:
     sw = src.registry()["software"]
     need = {"Nios .sof": f"{sw['folder']}/output_files/niosv_baseline.sof",
             "system .sopcinfo": f"{sw['folder']}/hw/niosv_sys.sopcinfo",
-            "C sources": f"{sw['folder']}/sw/src/mul_sw.c"}
+            "C sources": f"{sw['folder']}/sw/src/mul_sw.c",
+            "build_sw.py (BSP settings)": f"{sw['folder']}/scripts/build_sw.py"}
     missing = [k for k, v in need.items() if not (SOURCE_ROOT / v).exists()]
     out.append(Check("nios_files", "nios", "Nios V system files", "error" if missing else "ok",
-                     f"missing: {', '.join(missing)}" if missing else "bitstream, .sopcinfo and C sources found"))
+                     f"missing: {', '.join(missing)}" if missing else "bitstream, .sopcinfo, C sources and BSP settings found"))
+    info_f = RUNTIME_DIR / "nios" / "build_info.json"
+    if info_f.exists():
+        try:
+            info = json.loads(info_f.read_text())
+            ident = info.get("all_identical")
+            out.append(Check("nios_program", "nios", "VeriLab Nios program", "ok" if ident is not False else "warn",
+                             f"built ({info['size']['text'] + info['size']['data']:,} B); routines "
+                             + ("identical to the baseline build" if ident else "NOT identical to the baseline build"
+                                if ident is False else "not compared (no baseline build)"),
+                             "" if ident is not False else "Live cycle counts may differ from the stored baseline"))
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+    else:
+        out.append(Check("nios_program", "nios", "VeriLab Nios program", "ok", "not built yet: built on the first Nios run (≈30 s)"))
     return out
 
 
@@ -328,7 +344,8 @@ def status(include_board: bool = True) -> dict:
         "simulate": _cap("Questa simulation", [by["questa_tools"], by["questa_license"]], [("design project", source)]),
         "board": board,
         # a Nios V run executes on the FPGA: it needs the board, but an unplugged board is the board's fault
-        "nios": _cap("Nios V software run", [by["nios_tools"], by["nios_files"]], [("design project", source), ("board", board)]),
+        "nios": _cap("Nios V software run", [by["nios_tools"], by["nios_files"]] + ([by["nios_program"]] if "nios_program" in by else []),
+                     [("design project", source), ("board", board)]),
     }
     return {"checked_at": time.time(), "checks": [asdict(c) for c in checks], "capabilities": caps,
             "altera_root": str(ALTERA_ROOT), "cable": JTAG_CABLE}

@@ -1,17 +1,18 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { Cpu, Loader2, Play, RotateCcw, Waves } from 'lucide-react'
+import { Cpu, Loader2, MemoryStick, Play, RotateCcw, Waves } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { isActive, useJobs } from '../../lib/jobs'
-import { usePlan, useDesigns, type BoardPlan, type BoardResult, type SimPlan, type SimResult } from '../../lib/live'
+import { usePlan, useDesigns, type BoardPlan, type BoardResult, type NiosPlan, type NiosResult, type SimPlan, type SimResult } from '../../lib/live'
 import ErrorCard from '../ErrorCard'
 import JobCard from '../JobCard'
 import BoardResultCard from './BoardResultCard'
+import NiosResultCard from './NiosResultCard'
 import SimResultCard from './SimResultCard'
 
-type Target = 'board' | 'sim'
+type Target = 'board' | 'sim' | 'nios'
 const WIDTHS = [8, 16, 32, 64, 128]
 
-/** One live product on the FPGA board or in Questa (Steps 5–6). Becomes part of the Live Lab in Step 10. */
+/** One live product on the FPGA board, in Questa or on the Nios V (Steps 5–7). Becomes part of the Live Lab in Step 10. */
 export default function LiveRunPanel() {
   const designs = useDesigns().filter((d) => d.kind !== 'sw')
   const [target, setTarget] = useState<Target>('board')
@@ -34,9 +35,11 @@ export default function LiveRunPanel() {
   const simBody = ready && target === 'sim'
     ? { design, a, b, ...(wa ? { wa } : {}), ...(wb ? { wb } : {}), ...(hasSwap && noSwap ? { options: { AUTO_SWAP: 0 } } : {}) }
     : null
+  const niosBody = a.trim() && b.trim() && target === 'nios' ? { a, b } : null
   const bp = usePlan<BoardPlan>('/api/live/board/plan', boardBody)
   const sp = usePlan<SimPlan>('/api/live/sim/plan', simBody)
-  const { plan, error, loading } = target === 'board' ? bp : sp
+  const np = usePlan<NiosPlan>('/api/live/nios/plan', niosBody)
+  const { plan, error, loading } = target === 'board' ? bp : target === 'sim' ? sp : np
 
   const [jobId, setJobId] = useState<string | null>(null)
   const [submitErr, setSubmitErr] = useState<string | null>(null)
@@ -49,7 +52,9 @@ export default function LiveRunPanel() {
     try {
       const j = target === 'board'
         ? await submit('board.multiply', { design, a, b, burst, force_program: reprogram })
-        : await submit('sim.multiply', { ...simBody, trace })
+        : target === 'sim'
+          ? await submit('sim.multiply', { ...simBody, trace })
+          : await submit('nios.multiply', { a, b, force_program: reprogram })
       setJobId(j.id)
     } catch (e) {
       setSubmitErr((e as Error).message)
@@ -64,12 +69,12 @@ export default function LiveRunPanel() {
       <div className="rounded-xl border border-ink-600 bg-ink-800/40 p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            {target === 'board' ? <Cpu className="size-5 text-lab-500" /> : <Waves className="size-5 text-mint-400" />}
+            {target === 'board' ? <Cpu className="size-5 text-lab-500" /> : target === 'sim' ? <Waves className="size-5 text-mint-400" /> : <MemoryStick className="size-5 text-moss-400" />}
             <h2 className="text-lg font-semibold text-zinc-100">Live product</h2>
-            <span className="text-xs text-zinc-500">{target === 'board' ? 'DE0-Nano · already-built bitstreams' : 'Questa · design-project RTL, VeriLab testbench'}</span>
+            <span className="text-xs text-zinc-500">{target === 'board' ? 'DE0-Nano · already-built bitstreams' : target === 'sim' ? 'Questa · design-project RTL, VeriLab testbench' : 'Nios V/m soft CPU · design-project routines, no multiply instruction'}</span>
           </div>
           <div className="relative flex rounded-lg border border-ink-600 bg-ink-900 p-0.5 text-xs">
-            {([['board', 'FPGA board', Cpu], ['sim', 'Simulator', Waves]] as const).map(([k, lbl, Icon]) => (
+            {([['board', 'FPGA board', Cpu], ['sim', 'Simulator', Waves], ['nios', 'Nios V', MemoryStick]] as const).map(([k, lbl, Icon]) => (
               <button key={k} onClick={() => setTarget(k)}
                 className={`relative z-10 flex items-center gap-1.5 rounded-md px-3 py-1.5 transition ${target === k ? 'text-ink-950' : 'text-zinc-400 hover:text-zinc-200'}`}>
                 {target === k && <motion.span layoutId="target-pill" className="absolute inset-0 -z-10 rounded-md bg-lab-500" transition={{ type: 'spring', damping: 30, stiffness: 400 }} />}
@@ -80,11 +85,17 @@ export default function LiveRunPanel() {
         </div>
 
         <div className="grid gap-3 md:grid-cols-[1.2fr_1fr_1fr]">
-          <label className="text-xs text-zinc-400">Design
-            <select value={design} onChange={(e) => setDesign(e.target.value)} className={`${input} mt-1 font-sans`}>
-              {designs.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
-            </select>
-          </label>
+          {target === 'nios' ? (
+            <div className="text-xs text-zinc-400">Routines
+              <div className={`${input} mt-1 font-sans text-zinc-400`}>compiler * and hand-written shift-and-add</div>
+            </div>
+          ) : (
+            <label className="text-xs text-zinc-400">Design
+              <select value={design} onChange={(e) => setDesign(e.target.value)} className={`${input} mt-1 font-sans`}>
+                {designs.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
+              </select>
+            </label>
+          )}
           <label className="text-xs text-zinc-400">A (decimal)
             <input value={a} onChange={(e) => setA(e.target.value)} className={`${input} mt-1`} inputMode="numeric" spellCheck={false} />
           </label>
@@ -113,12 +124,27 @@ export default function LiveRunPanel() {
                   {' '}(A {(plan as SimPlan).a_signed ? 'signed' : 'unsigned'}, B {(plan as SimPlan).b_signed ? 'signed' : 'unsigned'})</span>
                 {(plan as SimPlan).expected_cycles != null && <span className="text-zinc-500">expected latency {(plan as SimPlan).expected_cycles} cycles</span>}
               </motion.div>
+            ) : plan && target === 'nios' ? (
+              <motion.div key={'n' + (plan as NiosPlan).routines.join()} initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+                className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-400">
+                <span>Will run <span className="font-mono text-moss-400">{(plan as NiosPlan).routines.map((n) => n + '()').join(' & ')}</span> on the Nios V/m
+                  ({(plan as NiosPlan).width}-bit {(plan as NiosPlan).signed ? 'signed' : 'unsigned'})</span>
+                {(plan as NiosPlan).routines.map((n) => (plan as NiosPlan).stored[n] && (
+                  <span key={n} className="text-zinc-500">stored {n}: {(plan as NiosPlan).stored[n].net_min}–{(plan as NiosPlan).stored[n].net_max} cycles</span>
+                ))}
+              </motion.div>
             ) : loading ? <Loader2 className="size-4 animate-spin text-zinc-500" /> : null}
           </AnimatePresence>
         </div>
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-          {target === 'board' ? (
+          {target === 'nios' ? (
+            <div className="flex flex-wrap gap-4 text-xs text-zinc-400">
+              <label className="flex items-center gap-2"><input type="checkbox" checked={reprogram} onChange={(e) => setReprogram(e.target.checked)} className="accent-lab-500" />
+                <RotateCcw className="size-3" /> Always reprogram</label>
+              <span className="text-zinc-600">first run builds VeriLab's Nios program (≈30 s), later runs ≈10 s</span>
+            </div>
+          ) : target === 'board' ? (
             <div className="flex flex-wrap gap-4 text-xs text-zinc-400">
               <label className="flex items-center gap-2"><input type="checkbox" checked={burst} onChange={(e) => setBurst(e.target.checked)} className="accent-lab-500" />
                 Measure throughput (burst of 256 vectors)</label>
@@ -146,7 +172,7 @@ export default function LiveRunPanel() {
           <motion.button whileTap={{ scale: 0.96 }} onClick={run} disabled={!plan || busy}
             className="flex items-center gap-2 rounded-lg bg-lab-500 px-4 py-2 text-sm font-semibold text-ink-950 shadow-[0_0_20px] shadow-lab-500/30 transition hover:bg-lab-400 disabled:cursor-not-allowed disabled:bg-ink-600 disabled:text-zinc-500 disabled:shadow-none">
             {busy ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />}
-            {busy ? 'Running…' : target === 'board' ? 'Run on board' : 'Simulate'}
+            {busy ? 'Running…' : target === 'board' ? 'Run on board' : target === 'sim' ? 'Simulate' : 'Run on Nios V'}
           </motion.button>
         </div>
         {submitErr && <div className="mt-3"><ErrorCard title="Could not start" message={submitErr} /></div>}
@@ -155,6 +181,7 @@ export default function LiveRunPanel() {
       {job && job.state !== 'done' && <ul><JobCard job={job} /></ul>}
       {job?.state === 'done' && job.kind === 'board.multiply' && <BoardResultCard r={job.result as unknown as BoardResult} />}
       {job?.state === 'done' && job.kind === 'sim.multiply' && <SimResultCard r={job.result as unknown as SimResult} />}
+      {job?.state === 'done' && job.kind === 'nios.multiply' && <NiosResultCard r={job.result as unknown as NiosResult} />}
     </section>
   )
 }

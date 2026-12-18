@@ -22,3 +22,6 @@ runtime/
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# Ashling RISC-V GDB server settings file (written into its working folder)
+gdbopxdriscv.ini
