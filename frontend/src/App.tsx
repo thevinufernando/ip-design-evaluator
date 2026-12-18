@@ -39,6 +39,24 @@ export default function App() {
     setEnvOpen(o)
   }, [docked, setEnvOpen])
 
+  // A press on the page background (not a control, not inside the drawer / panel) closes both;
+  // the environment panel also closes on any press outside it.
+  useEffect(() => {
+    if (!envOpen && !activityOpen) return
+    const INTERACTIVE = 'button, a, input, select, textarea, label, summary, [role="tab"], [role="button"], [contenteditable="true"]'
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Element | null
+      if (!t || !t.closest) return
+      const inDrawer = !!t.closest('aside[aria-label="Live activity"]') || !!t.closest('[data-ui="activity-button"]')
+      const inEnv = !!t.closest('[data-ui="env-panel"]') || !!t.closest('[data-ui="status-lights"]')
+      const background = !t.closest(INTERACTIVE)
+      if (envOpen && !inEnv && (background || !inDrawer)) setEnvOpen(false)
+      if (activityOpen && !inDrawer && !inEnv && background) setActivityOpen(false)
+    }
+    document.addEventListener('pointerdown', onDown)
+    return () => document.removeEventListener('pointerdown', onDown)
+  }, [envOpen, activityOpen, setEnvOpen])
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
@@ -66,6 +84,7 @@ export default function App() {
             </div>
             <div className="flex shrink-0 items-center gap-2">
               <StatusLights open={envOpen} onOpenChange={changeEnv} compact={compact} />
+              <span aria-hidden className="mx-1.5 h-6 w-px bg-ink-500" />   {/* status vs. activity: different kinds of control */}
               <ActivityButton open={activityOpen} compact={compact} onClick={toggleActivity} />
             </div>
           </div>

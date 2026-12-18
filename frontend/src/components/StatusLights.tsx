@@ -61,7 +61,7 @@ export default function StatusLights({ open, onOpenChange, compact }: {
 
   return (
     <>
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2" data-ui="status-lights">
         <Light label="Project" icon={<FolderGit2 className="size-3.5" />} state={caps?.source.state ?? offline}
           title={caps?.source.state === 'ok' ? (status?.checks.find((c) => c.id === 'source')?.detail ?? 'ready') : tip(caps?.source)} compact={compact} onClick={() => setOpen(!open)} />
         <Light label="Simulator" icon={<Waves className="size-3.5" />} state={caps?.simulate.state ?? offline}
@@ -79,6 +79,7 @@ export default function StatusLights({ open, onOpenChange, compact }: {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -8, scale: 0.98 }}
             transition={{ duration: 0.18 }}
+            data-ui="env-panel"
             className="absolute right-6 top-full z-50 mt-2 w-[min(34rem,calc(100%-3rem))] rounded-xl border border-ink-600 bg-ink-900/95 p-4 shadow-2xl shadow-black backdrop-blur"
           >
             <div className="mb-3 flex items-center justify-between">

@@ -12,7 +12,7 @@ export function ActivityButton({ open, compact, onClick }: { open: boolean; comp
   const { jobs, conn } = useJobs()
   const running = jobs.filter(isActive).length
   return (
-    <button onClick={onClick} title="Live jobs" aria-expanded={open}
+    <button onClick={onClick} title="Live jobs" aria-expanded={open} data-ui="activity-button"
       className={`relative flex items-center gap-2 rounded-full border bg-ink-800/80 px-3 py-1.5 text-xs transition hover:border-lab-700 hover:text-lab-300 ${open ? 'border-lab-700 text-lab-300' : 'border-ink-600 text-zinc-300'}`}>
       <ListChecks className="size-3.5" />
       {!compact && <span>Activity</span>}
@@ -63,7 +63,7 @@ export function ActivityDrawer({ open, docked, onClose }: { open: boolean; docke
           className="fixed inset-y-0 right-0 z-50 flex flex-col border-l border-ink-600 bg-ink-900 shadow-2xl shadow-black"
           initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }} transition={DRAWER_SPRING}
         >
-          <div className="flex shrink-0 items-center justify-between border-b border-ink-700 px-4 py-3">
+          <div className="flex h-[57px] shrink-0 items-center justify-between border-b border-ink-700 px-4">   {/* = page header: h-14 + 1px border */}
             <div>
               <h2 className="text-sm font-semibold text-lab-400">Live activity</h2>
               <p className="text-[11px] text-zinc-500">
