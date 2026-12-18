@@ -77,5 +77,7 @@ if FRONTEND_DIST.is_dir():
 
     @app.get("/{path:path}", include_in_schema=False)
     def spa(path: str) -> FileResponse:
+        if path == "api" or path.startswith(("api/", "ws")):       # unknown API routes stay JSON 404s
+            raise StarletteHTTPException(404, f"no such API route: /{path}")
         f = FRONTEND_DIST / path
         return FileResponse(f if path and f.is_file() else FRONTEND_DIST / "index.html")

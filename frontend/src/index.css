@@ -22,6 +22,7 @@
 }
 
 html, body, #root { height: 100%; }
+html { scroll-behavior: smooth; }
 body {
   @apply bg-ink-950 text-zinc-200 font-sans antialiased;
 }
@@ -29,4 +30,10 @@ body {
 @keyframes reveal {
   from { opacity: 0; filter: blur(6px); }
   to { opacity: 1; filter: blur(0); }
+}
+
+/* print / PDF: sections fade in on scroll; on paper everything must be visible */
+@media print {
+  section * { opacity: 1 !important; transform: none !important; filter: none !important; }
+  header, nav, aside { display: none !important; }
 }

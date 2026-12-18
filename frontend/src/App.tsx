@@ -4,6 +4,13 @@ import { useCallback, useEffect, useState } from 'react'
 import { ActivityButton, ActivityDrawer } from './components/ActivityPanel'
 import StatusLights from './components/StatusLights'
 import LiveRunPanel from './components/live/LiveRunPanel'
+import ComingSoon from './components/shell/ComingSoon'
+import Footer from './components/shell/Footer'
+import Overview from './components/shell/Overview'
+import Section from './components/shell/Section'
+import SectionNav from './components/shell/SectionNav'
+import VerificationSection from './components/shell/VerificationSection'
+import { useBlock } from './lib/blocks'
 import { DOCK_QUERY, DRAWER_SPRING, DRAWER_W } from './lib/layout'
 import { useEnv } from './lib/env'
 import { useMediaQuery } from './lib/useMediaQuery'
@@ -16,6 +23,9 @@ export default function App() {
   const sm = useMediaQuery('(min-width: 640px)')
   const shifted = docked && activityOpen               // page area narrowed by the docked drawer
   const compact = !sm || (shifted && !wide)
+  const xl = useMediaQuery('(min-width: 1180px)')
+  const navCompact = !xl || shifted               // section links: icons only when the page is narrow
+  const { block } = useBlock()
 
   // Overlay mode (narrow screens): drawer and environment panel are mutually exclusive.
   const toggleActivity = useCallback(() => {
@@ -48,7 +58,7 @@ export default function App() {
         transition={DRAWER_SPRING}
       >
         <header className="sticky top-0 z-40 border-b border-ink-700 bg-ink-950/85 backdrop-blur">
-          <div className="relative mx-auto flex max-w-7xl items-center justify-between gap-4 px-6 py-3">
+          <div className="relative mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-6">
             <div className="flex min-w-0 items-center gap-2.5">
               <Cpu className="size-7 shrink-0 text-lab-500" />
               <span className="text-xl font-semibold tracking-tight text-lab-400">VeriLab</span>
@@ -70,9 +80,43 @@ export default function App() {
             </motion.div>
           )}
         </AnimatePresence>
-        <main className="mx-auto w-full max-w-5xl flex-1 p-6 md:p-8">
-          <LiveRunPanel />
+        <SectionNav compact={navCompact} />
+        <main className="mx-auto w-full max-w-7xl flex-1 px-6 pb-10">
+          {block ? (
+            <>
+              <Section id="overview"><Overview block={block} /></Section>
+              <Section id="live" origin="live" subtitle="Compute a product now: on the FPGA board, in the Questa simulator or on the Nios V soft CPU">
+                {block.status === 'active' && block.id === 'multiplier'
+                  ? <div className="mx-auto max-w-5xl"><LiveRunPanel /></div>
+                  : <ComingSoon what={`${block.label} input forms (Python reference result until the hardware exists)`} step={13}
+                      bullets={block.inputs.kind === 'matrix'
+                        ? ['3×3 / 5×5 / 7×7 grid editor', 'per-cell validation', 'reference product', 'board/simulator runs once built']
+                        : ['dividend / divisor inputs', 'divide-by-zero check', 'quotient & remainder (reference)', 'board/simulator runs once built']} />}
+              </Section>
+              <Section id="compare" origin="mixed" subtitle="The same operands on several designs at once: a race of results, cycles and time">
+                <ComingSoon what="Multi-design comparison and race" step={10}
+                  bullets={['pick designs and targets', 'animated race (cycles at 50 MHz)', 'live next to stored', 'software vs hardware']} />
+              </Section>
+              <Section id="explorer" origin="stored" subtitle="How each architecture works: explanation, RTL, step-by-step animation">
+                <ComingSoon what="Design Explorer" step={12}
+                  bullets={['cycle-by-cycle shift-and-add / sequential stepper', 'Wallace / Dadda dot-diagram animation', 'RTL viewer with highlighting', 'principles from the reports']} />
+              </Section>
+              <Section id="analysis" origin="stored" originExtra="design project" subtitle="Cost, timing and performance of every design, from the stored results">
+                <ComingSoon what="Interactive analysis" step={11}
+                  bullets={['area / Fmax / latency / throughput vs width', 'Pareto explorer', 'settling curves, STA vs measured', 'software vs hardware speed-up']} />
+              </Section>
+              <Section id="reports" origin="stored" subtitle="The evaluation reports of the design project, rendered">
+                <ComingSoon what="Report reader" step={14} bullets={['rendered REPORT.md files with figures', 'print / PDF export']} />
+              </Section>
+              <Section id="verification" origin="stored" subtitle="What was checked, and how many errors were found">
+                <VerificationSection block={block} />
+              </Section>
+            </>
+          ) : (
+            <div className="py-24 text-center text-sm text-zinc-500">Loading the design project…</div>
+          )}
         </main>
+        <Footer />
       </motion.div>
       <ActivityDrawer open={activityOpen} docked={docked} onClose={() => setActivityOpen(false)} />
     </>

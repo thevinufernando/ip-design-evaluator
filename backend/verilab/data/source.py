@@ -73,6 +73,17 @@ def source_meta() -> dict:
             meta.update(commit=h, commit_short=hs, commit_date=date, commit_subject=subj)
     except (OSError, subprocess.TimeoutExpired):
         pass
+    # stored numbers are read from the working tree: say so when it differs from the commit
+    # (--no-optional-locks: a status query that never rewrites the source's index)
+    try:
+        out = subprocess.run(["git", "-C", str(SOURCE_ROOT), "--no-optional-locks", "status", "--porcelain",
+                              "--untracked-files=normal"], capture_output=True, text=True, timeout=10)
+        if out.returncode == 0:
+            paths = [ln[3:].strip().strip('"') for ln in out.stdout.splitlines() if ln.strip()]
+            meta["dirty"] = bool(paths)
+            meta["dirty_paths"] = paths[:200]
+    except (OSError, subprocess.TimeoutExpired):
+        pass
     _meta_cache.update(t=time.time(), v=meta)
     return meta
 
@@ -112,15 +123,47 @@ def parse_board_name(block: str, project: str, name: str) -> dict:
 
 
 # --------------------------------------------------------------------------- blocks
+def discover_projects(folder: str) -> list[dict]:
+    """Projects found on disk in a block folder (also ones not in the registry yet): a sub-folder with
+    rtl/, sim/sim.json or results/. Lets the UI show a block that is being developed."""
+    root = resolve(folder)
+    out = []
+    if not root.is_dir():
+        return out
+    for d in sorted(x for x in root.iterdir() if x.is_dir() and not x.name.startswith(".")):
+        res = d / "results"
+        has = {
+            "rtl": sum(1 for _ in (d / "rtl").rglob("*.sv")) if (d / "rtl").is_dir() else 0,
+            "sim_json": (d / "sim" / "sim.json").exists(),
+            "sim_results": (res / "sim_summary.csv").exists(),
+            "sweep": any(res.glob("quartus_sweep*.csv")) if res.is_dir() else False,
+            "board_results": (res / "board_results.csv").exists(),
+            "report": (d / "report" / "REPORT.md").exists(),
+        }
+        if has["rtl"] or has["sim_json"] or res.is_dir():
+            sim_rows = len(read_csv(res / "sim_summary.csv")) if has["sim_results"] else 0
+            out.append({"name": d.name, "folder": rel(d), **has, "sim_configs": sim_rows})
+    return out
+
+
 def blocks() -> list[dict]:
+    """Blocks with a status: active (analysed designs), in_development (projects on disk, no analysis
+    yet) or planned (nothing yet)."""
     out = []
     for b in registry()["blocks"]:
-        has_data = _exists(b["summary"])
+        has_data = _exists(b["summary"]) and bool(b["designs"])
+        found = discover_projects(b["folder"]) if _exists(b["folder"]) else []
+        status = "active" if has_data else "in_development" if found else "planned"
+        meta = source_meta()
+        pre = b["folder"].rstrip("/") + "/"
+        uncommitted = any(x == pre or x.startswith(pre) for x in meta.get("dirty_paths", []))
         out.append({k: v for k, v in b.items() if k not in ("projects", "designs")} | {
-            "status": "active" if has_data and b["designs"] else "planned",
+            "status": status,
             "folder_exists": _exists(b["folder"]),
             "n_designs": len(b["designs"]),
             "projects": [p["id"] for p in b["projects"]],
+            "discovered": found,
+            "uncommitted": uncommitted,     # the block's files differ from the commit shown
         })
     return out
 

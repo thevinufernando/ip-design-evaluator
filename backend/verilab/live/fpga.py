@@ -10,8 +10,10 @@ it is closed before programming, before Nios V jobs and after an idle period.
 """
 from __future__ import annotations
 
+import importlib.util
 import socket
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -24,17 +26,33 @@ from ..tools import NO_WINDOW, find_tool, tool_env
 JTAG_SERVER_TCL = SOURCE_ROOT / "common" / "host" / "jtag_server.tcl"
 IDLE_CLOSE_S = 300
 
-# register map of common/rtl/bench/bench_pkg.sv (as in the source's common/host/bench_regs.py)
-BENCH_MAGIC = 0xBE7C0001
-BRIDGE_MAGIC = 0x7A610001
-MIN_BENCH_VERSION = 2
-DUT_CODES = {0x01: "multiplier", 0x02: "divider", 0x03: "matmul"}
-A_ID, A_DUT_INFO, A_CLK_HZ, A_CAPS, A_CTRL, A_STATUS, A_BURST_N = 0x0, 0x1, 0x2, 0x3, 0x4, 0x5, 0x6
-A_LAT_CYC, A_BURST_CYC, A_FIRST_LAT, A_STALL_CYC, A_SCRATCH, A_DUT_INFO2 = 0x8, 0x9, 0xA, 0xB, 0xD, 0xE
-A_OP_A, A_RESULT = 0x10, 0x18
-OPRAM_BASE, RESRAM_BASE = 0x1000, 0x2000
-CTRL_SINGLE, CTRL_BURST, CTRL_CLEAR, CTRL_DUT_RESET = 0x1, 0x2, 0x4, 0x8
-ST_BUSY, ST_DONE, ST_TIMEOUT, ST_BURST, ST_SPURIOUS = 0x01, 0x02, 0x04, 0x08, 0x10
+# Register map of common/rtl/bench/bench_pkg.sv, read from the design project's host copy
+# (common/host/bench_regs.py) so VeriLab follows changes made there. Defaults = the map of bench v2.
+_DEFAULTS = dict(
+    BENCH_MAGIC=0xBE7C0001, BRIDGE_MAGIC=0x7A610001, MIN_BENCH_VERSION=2,
+    DUT_CODES={0x01: "multiplier", 0x02: "divider", 0x03: "matmul"},
+    A_ID=0x0, A_DUT_INFO=0x1, A_CLK_HZ=0x2, A_CAPS=0x3, A_CTRL=0x4, A_STATUS=0x5, A_BURST_N=0x6,
+    A_LAT_CYC=0x8, A_BURST_CYC=0x9, A_FIRST_LAT=0xA, A_STALL_CYC=0xB, A_SCRATCH=0xD, A_DUT_INFO2=0xE,
+    A_OP_A=0x10, A_RESULT=0x18, OPRAM_BASE=0x1000, RESRAM_BASE=0x2000,
+    CTRL_SINGLE=0x1, CTRL_BURST=0x2, CTRL_CLEAR=0x4, CTRL_DUT_RESET=0x8,
+    ST_BUSY=0x01, ST_DONE=0x02, ST_TIMEOUT=0x04, ST_BURST=0x08, ST_SPURIOUS=0x10,
+)
+BENCH_REGS_PY = SOURCE_ROOT / "common" / "host" / "bench_regs.py"
+
+
+def _load_regs() -> tuple[dict, str]:
+    try:
+        spec = importlib.util.spec_from_file_location("verilab_src_bench_regs", BENCH_REGS_PY)
+        mod = importlib.util.module_from_spec(spec)
+        sys.dont_write_bytecode = True
+        spec.loader.exec_module(mod)
+        return {k: getattr(mod, k, v) for k, v in _DEFAULTS.items()}, "design project (common/host/bench_regs.py)"
+    except Exception:  # noqa: BLE001 - fall back to the v2 map; the DUT check still guards every run
+        return dict(_DEFAULTS), "built-in default (bench v2)"
+
+
+REGS, REGS_SOURCE = _load_regs()
+globals().update(REGS)
 
 
 class FpgaError(Exception):

@@ -29,3 +29,7 @@ cd frontend; npm install; cd ..
 .\start.ps1         # development: open http://localhost:5173
 .\start.ps1 -Prod   # build once and serve everything at http://localhost:8000
 ```
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
