@@ -11,7 +11,12 @@ export function JobsProvider({ children }: { children: React.ReactNode }) {
   const [conn, setConn] = useState<Conn>('connecting')
   const reconnects = useRef(0)
 
-  const upsert = useCallback((j: Job) => setJobs((m) => ({ ...m, [j.id]: { ...m[j.id], ...j } })), [])
+  // A POST reply can arrive after WebSocket events of the same job: never let an older snapshot win.
+  const upsert = useCallback((j: Job) => setJobs((m) => {
+    const cur = m[j.id]
+    if (cur?.rev != null && j.rev != null && j.rev < cur.rev) return m
+    return { ...m, [j.id]: { ...cur, ...j } }
+  }), [])
 
   useEffect(() => {
     let ws: WebSocket | null = null

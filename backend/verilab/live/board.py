@@ -259,8 +259,15 @@ def run_board(ctx: JobContext, p: dict) -> dict:
         try:
             link, reused = st.get_link(poll=ctx.check)
         except F.FpgaError as e:
-            st.forget()
-            raise JobError(e.code, e.message, e.hint) from e
+            # quartus_stp occasionally exits while the JTAG server is still settling right after
+            # programming: wait a moment and start it once more before giving up
+            ctx.log(f"{e.message}; retrying the JTAG link in 1.5 s")
+            ctx.sleep(1.5)
+            try:
+                link, reused = st.get_link(poll=ctx.check)
+            except F.FpgaError as e2:
+                st.forget()
+                raise JobError(e2.code, e2.message, e2.hint) from e2
         timing["link_reused"] = reused
         timing["link_s"] = round(time.time() - t0, 2)
         ctx.log(f"link {'reused' if reused else 'opened'}: {link.target}")

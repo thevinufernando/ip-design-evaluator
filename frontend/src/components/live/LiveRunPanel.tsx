@@ -10,6 +10,7 @@ import JobCard from '../JobCard'
 import BoardResultCard from './BoardResultCard'
 import NiosResultCard from './NiosResultCard'
 import OperandInput from './OperandInput'
+import RunAnimation from './RunAnimation'
 import SimResultCard from './SimResultCard'
 import { analyseOperand } from '../../lib/operand'
 
@@ -193,6 +194,7 @@ export default function LiveRunPanel() {
         {submitErr && <div className="mt-3"><ErrorCard error={submitErr} /></div>}
       </div>
 
+      {job && isActive(job) && <RunAnimation job={job} />}
       {job && job.state !== 'done' && <ul><JobCard job={job} onRetried={setJobId} /></ul>}
       {job?.state === 'done' && job.kind === 'board.multiply' && <BoardResultCard r={job.result as unknown as BoardResult} />}
       {job?.state === 'done' && job.kind === 'sim.multiply' && <SimResultCard r={job.result as unknown as SimResult} />}

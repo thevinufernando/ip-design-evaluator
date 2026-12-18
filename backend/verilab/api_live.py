@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from .jobs import JobError
-from .live import board, nios, reference, sim
+from .live import board, nios, race, reference, sim
 from .live.fpga import board_state
 
 router = APIRouter(prefix="/api/live", tags=["live"])
@@ -130,5 +130,23 @@ def matrix_check(req: MatrixRequest) -> dict:
     """Input check (per cell) + Python reference product (the matrix multiplier is not built yet)."""
     try:
         return reference.matrix(req.model_dump())
+    except JobError as e:
+        raise _err(e) from e
+
+
+class RaceRequest(BaseModel):
+    a: str | int
+    b: str | int
+    designs: list[str] = []
+    targets: list[str] = ["board"]
+    burst: bool = False
+
+
+@router.post("/race/plan")
+def race_plan(req: RaceRequest) -> dict:
+    """Plan of a race: per design and target the live run or the reason it cannot run, with the
+    stored reference latency at the operand width."""
+    try:
+        return race.plan(req.model_dump())
     except JobError as e:
         raise _err(e) from e

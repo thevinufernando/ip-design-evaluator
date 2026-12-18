@@ -2,6 +2,7 @@ import { motion } from 'motion/react'
 import { CheckCircle2, Cpu, Gauge, History, Timer, XCircle, Zap } from 'lucide-react'
 import { useState } from 'react'
 import { fmt, groupDigits, type BoardResult } from '../../lib/live'
+import CountUp from '../compare/CountUp'
 import { OperandBlock, RadixToggle, Tile, type Radix } from './parts'
 
 export default function BoardResultCard({ r }: { r: BoardResult }) {
@@ -31,7 +32,7 @@ export default function BoardResultCard({ r }: { r: BoardResult }) {
       </div>
 
       <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Tile icon={<Timer className="size-3.5" />} label="Latency" value={`${r.latency_cycles} cyc`}
+        <Tile icon={<Timer className="size-3.5" />} label="Latency" value={<><CountUp value={r.latency_cycles} duration={0.6} /> cyc</>}
           sub={`${fmt(r.latency_ns, 0)} ns at ${fmt(r.clk_mhz, 0)} MHz`} />
         <Tile icon={<Gauge className="size-3.5" />} label="Initiation interval" value={r.burst?.ii_cycles != null ? `${fmt(r.burst.ii_cycles)} cyc` : '—'}
           sub={r.burst ? `${r.burst.n} back-to-back vectors` : 'burst not run'} />

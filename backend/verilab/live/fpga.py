@@ -116,7 +116,7 @@ class JtagLink:
                     raise
             if self.proc.poll() is not None:
                 self.close()
-                raise FpgaError("link_failed", "The JTAG server (quartus_stp) exited during start-up",
+                raise FpgaError("link_failed", f"The JTAG server (quartus_stp) exited during start-up: {self.log_tail()}",
                                 f"Is the board connected? Details in {self.log_path}")
             try:
                 self.sock = socket.create_connection(("127.0.0.1", port), timeout=1.0)
@@ -135,6 +135,15 @@ class JtagLink:
                             "Check the board connection (environment panel) and retry")
         self.target = ready[len("READY "):]
         self.last_used = time.time()
+
+    def log_tail(self, n: int = 3) -> str:
+        """Last meaningful lines of quartus_stp's output (why it stopped)."""
+        try:
+            lines = [ln.strip() for ln in self.log_path.read_text(encoding="utf-8", errors="replace").splitlines()
+                     if ln.strip() and not ln.strip().startswith("Info: ")]
+            return " | ".join(lines[-n:])[:400] or "no output"
+        except OSError:
+            return "no log"
 
     def _reply(self) -> str:
         try:

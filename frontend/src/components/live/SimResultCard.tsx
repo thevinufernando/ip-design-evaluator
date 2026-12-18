@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { CheckCircle2, ChevronDown, Clock, FileCode2, Timer, Waves, XCircle } from 'lucide-react'
 import { useState } from 'react'
 import { fmt, groupDigits, type SimResult } from '../../lib/live'
+import CountUp from '../compare/CountUp'
 import { OperandBlock, RadixToggle, Tile, type Radix } from './parts'
 import WaveformView from './WaveformView'
 
@@ -39,7 +40,7 @@ export default function SimResultCard({ r }: { r: SimResult }) {
             sub="zero-delay RTL: the product follows the operands in the same instant; real delay is in the board & STA data" />
         ) : (
           <Tile icon={<Timer className="size-3.5" />} label="Latency"
-            value={<span className={r.cycles_ok ? '' : 'text-warn-400'}>{r.latency_cycles} cyc</span>}
+            value={<span className={r.cycles_ok ? '' : 'text-warn-400'}><CountUp value={r.latency_cycles ?? 0} duration={0.7} /> cyc</span>}
             sub={`${fmt(r.latency_ns, 0)} ns at ${fmt(r.clk_mhz, 0)} MHz · expected ⌈W/k⌉+1 = ${r.expected_cycles}${r.cycles_ok ? ' ✓' : ' ✗'}`} />
         )}
         <Tile icon={<Clock className="size-3.5" />} label="Questa run" value={`${fmt(r.timing.sim_s, 1)} s`}

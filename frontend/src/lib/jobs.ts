@@ -25,6 +25,7 @@ export interface Job {
   origin: 'live'
   n_logs: number
   logs?: string[]
+  rev?: number               // increases with every snapshot; older ones are ignored
 }
 
 export type Conn = 'connecting' | 'open' | 'closed'

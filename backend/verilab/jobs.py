@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import asyncio
+import itertools
 import json
 import queue
 import subprocess
@@ -30,6 +31,7 @@ from .errors import describe
 from .tools import NO_WINDOW, tool_env
 
 MAX_JOBS = 200          # kept in memory
+_REV = itertools.count(1)
 MAX_LOG_LINES = 2000    # per job
 
 
@@ -85,6 +87,7 @@ class Job:
 
     def snapshot(self, logs: bool = False) -> dict:
         d = {k: v for k, v in self.__dict__.items() if k != "logs"}
+        d["rev"] = next(_REV)          # later snapshot = higher rev: clients never replace newer state with older
         d["origin"] = "live"
         d["n_logs"] = len(self.logs)
         if logs:

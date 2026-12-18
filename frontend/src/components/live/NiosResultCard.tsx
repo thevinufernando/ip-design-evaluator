@@ -2,6 +2,7 @@ import { motion } from 'motion/react'
 import { BadgeCheck, CheckCircle2, Cpu, History, MemoryStick, XCircle } from 'lucide-react'
 import { useState } from 'react'
 import { fmt, groupDigits, type NiosResult, type NiosRoutineResult } from '../../lib/live'
+import CountUp from '../compare/CountUp'
 import { OperandBlock, RadixToggle, type Radix } from './parts'
 
 /** Where the live count sits in the stored min..max range of the routine (48 stored vectors). */
@@ -38,7 +39,7 @@ function RoutineCard({ r, primary, hwCycles }: { r: NiosRoutineResult; primary: 
         {r.match ? <CheckCircle2 className="size-4 text-lab-400" /> : <XCircle className="size-4 text-err-400" />}
       </div>
       <div className="mt-3 flex items-baseline gap-2">
-        <span className="font-mono text-3xl text-lab-300">{net.toLocaleString()}</span>
+        <CountUp value={net} duration={1.2} className="font-mono text-3xl text-lab-300" />
         <span className="text-xs text-zinc-500">cycles · {fmt(r.time_us, 2)} µs at 50 MHz</span>
       </div>
       <div className="mt-1 text-[11px] text-zinc-500">

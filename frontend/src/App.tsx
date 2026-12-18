@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useCallback, useEffect, useState } from 'react'
 import { ActivityButton, ActivityDrawer } from './components/ActivityPanel'
 import StatusLights from './components/StatusLights'
+import ComparePanel from './components/compare/ComparePanel'
 import LiveRunPanel from './components/live/LiveRunPanel'
 import ComingSoon from './components/shell/ComingSoon'
 import Footer from './components/shell/Footer'
@@ -113,8 +114,9 @@ export default function App() {
                         : ['dividend / divisor inputs', 'divide-by-zero check', 'quotient & remainder (reference)', 'board/simulator runs once built']} />}
               </Section>
               <Section id="compare" origin="mixed" subtitle="The same operands on several designs at once: a race of results, cycles and time">
-                <ComingSoon what="Multi-design comparison and race" step={10}
-                  bullets={['pick designs and targets', 'animated race (cycles at 50 MHz)', 'live next to stored', 'software vs hardware']} />
+                {block.status === 'active' && block.id === 'multiplier'
+                  ? <ComparePanel />
+                  : <ComingSoon what={`${block.label} comparison`} step={13} bullets={['available once the designs have board builds']} />}
               </Section>
               <Section id="explorer" origin="stored" subtitle="How each architecture works: explanation, RTL, step-by-step animation">
                 <ComingSoon what="Design Explorer" step={12}
