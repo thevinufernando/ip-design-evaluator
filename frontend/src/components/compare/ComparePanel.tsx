@@ -43,19 +43,20 @@ export default function ComparePanel() {
   const start = async () => {
     if (!plan) return
     setErr(null)
+    // show the new race at once (lanes 'queued'), filling in job ids as each submit returns
     const ids: Record<string, string> = {}
+    setRace({ plan, ids: {} })
+    const add = (key: string, id: string) => { ids[key] = id; setRace({ plan, ids: { ...ids } }) }
     try {
       for (const lane of plan.lanes) {                       // board lane: one design after the other
-        if (lane.targets.board?.ok) ids[`${lane.design}:board`] = (await submit('board.multiply', { design: lane.design, a, b, burst: false })).id
+        if (lane.targets.board?.ok) add(`${lane.design}:board`, (await submit('board.multiply', { design: lane.design, a, b, burst: false })).id)
       }
-      if (plan.nios?.ok) ids.nios = (await submit('nios.multiply', { a, b })).id
+      if (plan.nios?.ok) add('nios', (await submit('nios.multiply', { a, b })).id)
       for (const lane of plan.lanes) {                       // simulator lane runs in parallel with the board
-        if (lane.targets.sim?.ok) ids[`${lane.design}:sim`] = (await submit('sim.multiply', { design: lane.design, a, b, trace: false })).id
+        if (lane.targets.sim?.ok) add(`${lane.design}:sim`, (await submit('sim.multiply', { design: lane.design, a, b, trace: false })).id)
       }
-      setRace({ plan, ids })
     } catch (e) {
       setErr(toErrorInfo(e))
-      setRace({ plan, ids })
     }
   }
   const stopAll = () => raceJobs.forEach((j) => j && isActive(j) && cancel(j.id))

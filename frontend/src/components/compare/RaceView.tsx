@@ -32,7 +32,7 @@ function laneState(lane: RaceLane, ids: Record<string, string>, byId: Map<string
   const st: LaneState = { lane, value: null, source: null, note: '', pending: false, running: false, failed: null, correct: null }
   if (lane.kind === 'sw') {
     const job = ids.nios ? byId.get(ids.nios) ?? null : null
-    if (!job || job.state === 'queued' || job.state === 'running') return { ...st, pending: !!job, running: job?.state === 'running' }
+    if (!job || job.state === 'queued' || job.state === 'running') return { ...st, pending: true, running: job?.state === 'running' }
     if (job.state !== 'done') return { ...st, failed: job.error?.title ?? job.state }
     const r = (job.result as unknown as NiosResult).routines.find((x) => x.name === lane.routine)
     if (!r) return { ...st, failed: 'no result' }
@@ -45,22 +45,34 @@ function laneState(lane: RaceLane, ids: Record<string, string>, byId: Map<string
   const active = [bj, sj].some((j) => j && (j.state === 'queued' || j.state === 'running'))
   const checks = [st.board?.result?.all_correct, st.sim?.result?.match].filter((x) => x !== undefined) as boolean[]
   st.correct = checks.length ? checks.every(Boolean) : null
+  // the board was asked for but cannot give a value: no build fits, or its run failed / was cancelled
+  const boardBlocked = !!lane.targets.board && (!lane.targets.board.ok || bj?.state === 'failed' || bj?.state === 'cancelled')
   if (st.board?.result) {
     const b = st.board.result
     st.value = b.latency_cycles
     st.source = 'live-board'
     st.note = `${b.build.name}${b.build.wa !== lane.width || b.build.wb !== lane.width ? ` (${b.build.wa}×${b.build.wb} build)` : ''}`
-  } else if (lane.targets.board && !lane.targets.board.ok && lane.stored?.board_latency_cycles != null) {
-    st.value = lane.stored.board_latency_cycles                       // cannot run live: show the stored value, marked
-    st.source = 'stored'
-    st.note = `stored ${lane.width}×${lane.width}${lane.stored.board_source === 'formula' ? ', derived ⌈W/k⌉+1' : ', measured'}`
-  } else if (!lane.targets.board && st.sim?.result?.latency_cycles != null) {
-    st.value = st.sim.result.latency_cycles
+  } else if ((!lane.targets.board || boardBlocked) && st.sim?.result?.latency_cycles != null) {
+    st.value = st.sim.result.latency_cycles                          // sequential: clock cycles counted in the simulation
     st.source = 'live-sim'
     st.note = `cycles in the RTL simulation (${lane.width}×${lane.width})`
+  } else if (lane.stored?.board_latency_cycles != null) {
+    // No live cycle count for this lane. Show the stored board latency at the operand width, marked STORED:
+    //  - the board cannot run it for these operands (no build fits) or its board run failed, or
+    //  - only the simulator ran a combinational design: zero-delay RTL has no clock, so no cycles to count
+    const combSimOnly = !lane.targets.board && lane.kind === 'comb' && !!lane.targets.sim
+    if (boardBlocked || (combSimOnly && (st.sim?.result || (sj && sj.state !== 'queued' && sj.state !== 'running')))) {
+      st.value = lane.stored.board_latency_cycles
+      st.source = 'stored'
+      const how = lane.stored.board_source === 'formula' ? 'derived ⌈W/k⌉+1' : 'measured on the board'
+      st.note = combSimOnly
+        ? `combinational: no clock in the RTL simulation · stored ${lane.width}×${lane.width} latency, ${how}`
+        : `stored ${lane.width}×${lane.width} latency, ${how}`
+    }
   }
   if (bj && bj.state === 'failed') st.failed = bj.error?.title ?? 'failed'
-  st.pending = active
+  const notYetSubmitted = (!!lane.targets.board?.ok && !ids[`${lane.design}:board`]) || (!!lane.targets.sim?.ok && !ids[`${lane.design}:sim`])
+  st.pending = active || notYetSubmitted
   st.running = [bj, sj].some((j) => j?.state === 'running')
   return st
 }
@@ -72,9 +84,12 @@ export default function RaceView({ plan, ids, jobs }: { plan: RacePlan; ids: Rec
   const values = states.map((s) => s.value).filter((v): v is number => v != null && v > 0)
   const max = Math.max(10, ...values) * 1.15
   const pos = (v: number) => Math.max(0.02, Math.log10(Math.max(1, v)) / Math.log10(max))
-  const allDone = states.every((s) => !s.pending)
+  const expected = plan.lanes.reduce((n, l) => n + (l.kind === 'sw' ? 0 : (l.targets.board?.ok ? 1 : 0) + (l.targets.sim?.ok ? 1 : 0)), 0)
+    + (plan.lanes.some((l) => l.kind === 'sw') ? 1 : 0)
+  const submitted = Object.keys(ids).length
+  const allDone = submitted >= expected && states.every((s) => !s.pending)
   const sorted = allDone ? [...states].sort((x, y) => (x.value ?? Infinity) - (y.value ?? Infinity)) : states
-  const ranked = sorted.filter((s) => s.value != null && s.source !== 'stored')
+  const ranked = sorted.filter((s) => s.value != null)
   const rankOf = (s: LaneState) => (ranked.includes(s) ? ranked.filter((o) => (o.value ?? 0) < (s.value ?? 0)).length : -1)
   const mhz = plan.clock_mhz
   const hwBest = ranked.find((s) => s.lane.kind !== 'sw')
@@ -129,8 +144,10 @@ export default function RaceView({ plan, ids, jobs }: { plan: RacePlan; ids: Rec
                   )}
                   {s.value != null && (
                     <motion.div key={replay}
-                      className={`absolute inset-y-1 left-0 rounded ${s.source === 'stored' ? 'border border-dashed border-zinc-500 bg-transparent' : ''}`}
-                      style={s.source === 'stored' ? undefined : { background: `linear-gradient(90deg, ${s.lane.kind === 'sw' ? '#52525b' : s.lane.color}55, ${s.lane.kind === 'sw' ? '#d4d4d8' : s.lane.color})` }}
+                      className={`absolute inset-y-1 left-0 rounded ${s.source === 'stored' ? 'border border-dashed' : ''}`}
+                      style={s.source === 'stored'
+                        ? { borderColor: `${s.lane.color}cc`, background: `repeating-linear-gradient(135deg, ${s.lane.color}26 0 6px, transparent 6px 12px)` }
+                        : { background: `linear-gradient(90deg, ${s.lane.kind === 'sw' ? '#52525b' : s.lane.color}55, ${s.lane.kind === 'sw' ? '#d4d4d8' : s.lane.color})` }}
                       initial={{ width: 0 }} animate={{ width: `${x * 100}%` }}
                       transition={{ duration: 0.35 + 1.8 * x, ease: 'easeOut' }} />
                   )}
@@ -173,7 +190,7 @@ export default function RaceView({ plan, ids, jobs }: { plan: RacePlan; ids: Rec
         <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.2 }}
           className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-lab-700/40 bg-lab-500/5 px-3 py-2 text-sm text-zinc-300">
           <span className="flex items-center gap-1.5"><Trophy className={`size-4 ${MEDAL[0]}`} /> Fastest:{' '}
-            <b className="text-lab-300">{hwWinners.map((w) => w.lane.label).join(', ')}</b>
+            <b className="text-lab-300">{hwWinners.map((w) => w.lane.label + (w.source === 'stored' ? ' (stored)' : '')).join(', ')}</b>
             {' '}· {hwBest.value} cycles ({fmtTime(hwBest.value!, mhz)})</span>
           {swBest && <span className="flex items-center gap-1.5"><Clock className="size-4 text-zinc-400" />
             {swBest.lane.label}: {swBest.value!.toLocaleString()} cycles → hardware is <b className="text-lab-300">{Math.round(swBest.value! / hwBest.value!).toLocaleString()}×</b> faster</span>}
@@ -182,7 +199,8 @@ export default function RaceView({ plan, ids, jobs }: { plan: RacePlan; ids: Rec
       <p className="mt-3 text-[11px] text-zinc-600">
         Bars: live latency on the board (hardware) or net cycles on the Nios V (software). The grey tick is the stored value at
         {' '}{plan.width} bits; a dashed bar is a design that cannot run live for these operands, shown with its stored value.
-        A sequential design measured on a wider board build needs more cycles than at {plan.width} bits: its
+        Without the board, a combinational design has no clock in the RTL simulation: its lane shows the stored board latency
+        (STORED) and “sim ✓” confirms the simulated product. A sequential design measured on a wider board build needs more cycles than at {plan.width} bits: its
         {' '}{plan.width}×{plan.width} cycle count from the simulator is shown next to it (“sim ✓ N cyc”).
       </p>
     </div>
