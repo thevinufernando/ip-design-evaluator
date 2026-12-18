@@ -169,13 +169,21 @@ def blocks() -> list[dict]:
 
 
 def designs(block: str) -> list[dict]:
-    return block_def(block)["designs"]
+    """Designs of a block (copies). 'color' is the UI colour (the dark-surface step), 'color_light' the
+    HANDOFF figure colour of the same hue."""
+    out = []
+    for d in block_def(block)["designs"]:
+        c = dict(d)
+        c["color_light"] = d.get("color")
+        c["color"] = d.get("color_dark") or d.get("color")
+        out.append(c)
+    return out
 
 
 def summary(block: str) -> list[dict]:
     b = block_def(block)
     rows = read_csv(resolve(b["summary"]))
-    colors = {d["key"]: d.get("color") for d in b["designs"]}
+    colors = {d["key"]: d.get("color_dark") or d.get("color") for d in b["designs"]}
     for r in rows:
         r["color"] = colors.get(r.get("design"))
     return rows
@@ -219,18 +227,28 @@ def board_results(block: str, project: str | None = None) -> list[dict]:
     return rows
 
 
-def _find_project_file(block: str, sub: str, name: str) -> tuple[dict, Path]:
+def _find_project_file(block: str, sub: str, name: str, project: str | None = None) -> tuple[dict, Path]:
+    """results/<sub>/<name>.json of the block's projects. Names are not unique across projects (the
+    delay probes of shift_and_add_core and array_multiplier share names): pass `project`; a name found in
+    several projects without one is refused instead of silently returning the first match."""
     if not re.fullmatch(r"[A-Za-z0-9_\-]+", name):
         raise NotFound(f"bad name '{name}'")
+    hits = []
     for p in block_def(block)["projects"]:
+        if project and p["id"] != project:
+            continue
         f = resolve(f"{p['folder']}/results/{sub}/{name}.json")
         if f.exists():
-            return p, f
-    raise NotFound(f"no {sub} record '{name}' in block '{block}'")
+            hits.append((p, f))
+    if not hits:
+        raise NotFound(f"no {sub} record '{name}'{f' in project {project}' if project else ''} in block '{block}'")
+    if len(hits) > 1:
+        raise NotFound(f"'{name}' exists in several projects ({', '.join(p['id'] for p, _ in hits)}): give the project")
+    return hits[0]
 
 
-def board_record(block: str, name: str) -> dict:
-    p, f = _find_project_file(block, "board", name)
+def board_record(block: str, name: str, project: str | None = None) -> dict:
+    p, f = _find_project_file(block, "board", name, project)
     rec = dict(read_json(f))
     rec.pop("sof", None)                    # absolute build path: not useful to the UI
     rec.update(project=p["id"], **parse_board_name(block, p["id"], name))
@@ -256,8 +274,8 @@ def _curve(points: dict) -> list[dict]:
     return sorted(out, key=lambda x: x["ns"])
 
 
-def delay_curve(block: str, name: str) -> dict:
-    p, f = _find_project_file(block, "delay", name)
+def delay_curve(block: str, name: str, project: str | None = None) -> dict:
+    p, f = _find_project_file(block, "delay", name, project)
     rec = dict(read_json(f))
     rec["coarse"] = _curve(rec.get("coarse", {}))
     rec["fine"] = _curve(rec.get("fine", {}))

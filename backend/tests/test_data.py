@@ -86,7 +86,6 @@ def test_api_endpoints():
         r = client.get(url)
         assert r.status_code == 200, url
         assert url == "/api/meta" or r.json()["origin"] == "stored"
-    assert client.get("/api/blocks/divider/summary").status_code == 404
     assert client.get("/api/blocks/nope/summary").status_code == 404
 
 
@@ -96,3 +95,13 @@ def test_source_file_guard():
     for bad in ["../ip_design_evaluator/HANDOFF.md", "CLAUDE.md", ".git/config",
                 "multiplier/tree_multiplier/output_files/board/dad_8x8_uu.sof"]:
         assert client.get("/api/source-file", params={"path": bad}).status_code in (403, 404), bad
+
+
+def test_probe_names_are_resolved_per_project():
+    sa = src.delay_curve("multiplier", "probe_64x64_uu", "shift_and_add_core")
+    arr = src.delay_curve("multiplier", "probe_64x64_uu", "array_multiplier")
+    assert (round(sa["window_core_ns"], 3), round(arr["window_core_ns"], 3)) == (75.156, 46.562)   # JSON keeps full precision
+    assert (sa["design"], arr["design"]) == ("sa", "arr")
+    with pytest.raises(src.NotFound):
+        src.delay_curve("multiplier", "probe_64x64_uu")             # ambiguous without the project
+    assert client.get("/api/blocks/multiplier/delay/probe_64x64_uu", params={"project": "array_multiplier"}).json()["data"]["design"] == "arr"

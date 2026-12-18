@@ -6,6 +6,7 @@ import mimetypes
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import FileResponse
 
+from .data import analysis as an
 from .data import source as src
 from .data.files import SourceFileMissing
 
@@ -60,8 +61,8 @@ def board(block: str, project: str | None = None) -> dict:
 
 
 @router.get("/blocks/{block}/board/{name}")
-def board_record(block: str, name: str) -> dict:
-    return _stored(_call(src.board_record, block, name))
+def board_record(block: str, name: str, project: str | None = None) -> dict:
+    return _stored(_call(src.board_record, block, name, project))
 
 
 @router.get("/blocks/{block}/delay")
@@ -70,8 +71,9 @@ def delay(block: str, project: str | None = None) -> dict:
 
 
 @router.get("/blocks/{block}/delay/{name}")
-def delay_curve(block: str, name: str) -> dict:
-    return _stored(_call(src.delay_curve, block, name))
+def delay_curve(block: str, name: str, project: str | None = None) -> dict:
+    """Settling curve of one delay probe; `project` is needed when the name exists in several projects."""
+    return _stored(_call(src.delay_curve, block, name, project))
 
 
 @router.get("/blocks/{block}/sim")
@@ -87,6 +89,13 @@ def builds(block: str) -> dict:
 @router.get("/blocks/{block}/verification")
 def verification(block: str) -> dict:
     return _stored(_call(src.verification, block))
+
+
+@router.get("/blocks/{block}/analysis")
+def analysis(block: str) -> dict:
+    """Derived facts (fastest, smallest, no-fit, dominated, SW vs HW, STA vs measured), option
+    comparisons from the sweeps and the delay overview, all computed from the stored results."""
+    return _stored(_call(an.analysis, block))
 
 
 @router.get("/blocks/{block}/figures")

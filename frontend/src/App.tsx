@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useCallback, useEffect, useState } from 'react'
 import { ActivityButton, ActivityDrawer } from './components/ActivityPanel'
 import StatusLights from './components/StatusLights'
+import AnalysisSection from './components/analysis/AnalysisSection'
 import ComparePanel from './components/compare/ComparePanel'
 import LiveRunPanel from './components/live/LiveRunPanel'
 import ComingSoon from './components/shell/ComingSoon'
@@ -123,8 +124,7 @@ export default function App() {
                   bullets={['cycle-by-cycle shift-and-add / sequential stepper', 'Wallace / Dadda dot-diagram animation', 'RTL viewer with highlighting', 'principles from the reports']} />
               </Section>
               <Section id="analysis" origin="stored" originExtra="design project" subtitle="Cost, timing and performance of every design, from the stored results">
-                <ComingSoon what="Interactive analysis" step={11}
-                  bullets={['area / Fmax / latency / throughput vs width', 'Pareto explorer', 'settling curves, STA vs measured', 'software vs hardware speed-up']} />
+                <AnalysisSection block={block} />
               </Section>
               <Section id="reports" origin="stored" subtitle="The evaluation reports of the design project, rendered">
                 <ComingSoon what="Report reader" step={14} bullets={['rendered REPORT.md files with figures', 'print / PDF export']} />
