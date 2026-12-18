@@ -1,6 +1,8 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { Ban, Check, ChevronDown, CircleDot, Clock, Cpu, Loader2, Terminal, Waves, X } from 'lucide-react'
+import { Ban, Check, ChevronDown, CircleDot, Clock, Cpu, Loader2, RotateCw, Settings2, Terminal, Waves, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { toErrorInfo } from '../lib/api'
+import { useEnv } from '../lib/env'
 import { useJobs, isActive, type Job, type JobStep } from '../lib/jobs'
 import ErrorCard from './ErrorCard'
 
@@ -32,8 +34,19 @@ function StepDot({ s }: { s: JobStep }) {
   return <span className={`${base} border-ink-500`} />
 }
 
-export default function JobCard({ job, defaultOpen = false }: { job: Job; defaultOpen?: boolean }) {
-  const { cancel, logs, loadLogs } = useJobs()
+export default function JobCard({ job, defaultOpen = false, onRetried }: { job: Job; defaultOpen?: boolean; onRetried?: (id: string) => void }) {
+  const { cancel, retry, logs, loadLogs } = useJobs()
+  const { setEnvOpen } = useEnv()
+  const [retryErr, setRetryErr] = useState<string | null>(null)
+  const doRetry = async () => {
+    setRetryErr(null)
+    try {
+      const j = await retry(job.id)
+      onRetried?.(j.id)
+    } catch (e) {
+      setRetryErr(toErrorInfo(e).message)
+    }
+  }
   const [showLog, setShowLog] = useState(defaultOpen)
   const [now, setNow] = useState(() => Date.now())
   const logRef = useRef<HTMLPreElement>(null)
@@ -104,7 +117,21 @@ export default function JobCard({ job, defaultOpen = false }: { job: Job; defaul
         </ol>
       )}
 
-      {job.error && <div className="mt-3"><ErrorCard message={job.error.message} hint={job.error.hint} code={job.error.code} /></div>}
+      {job.error && (
+        <div className="mt-3">
+          <ErrorCard error={job.error} actions={[
+            { label: 'Retry', onClick: doRetry, icon: <RotateCw className="size-3.5" /> },
+            ...(['board', 'tools', 'licence'].includes(job.error.category ?? '')
+              ? [{ label: 'Open environment', onClick: () => setEnvOpen(true), icon: <Settings2 className="size-3.5" /> }] : []),
+          ]} />
+          {retryErr && <p className="mt-1 text-xs text-err-400">Retry not possible: {retryErr}</p>}
+        </div>
+      )}
+      {job.state === 'cancelled' && (
+        <button onClick={doRetry} className="mt-3 flex items-center gap-1.5 rounded-md border border-ink-600 px-2.5 py-1 text-xs text-zinc-300 hover:border-lab-600 hover:text-lab-300">
+          <RotateCw className="size-3.5" /> Run again
+        </button>
+      )}
 
       <button onClick={() => setShowLog((v) => !v)}
         className="mt-3 flex items-center gap-1 text-[11px] text-zinc-500 hover:text-lab-400">

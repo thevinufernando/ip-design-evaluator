@@ -2,22 +2,26 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import __version__
-from . import envcheck
+from . import __version__, envcheck
 from .api_data import router as data_router
 from .api_env import router as env_router
 from .api_jobs import router as jobs_router
 from .api_live import router as live_router
+from .config import FRONTEND_DIST, SOURCE_ROOT, ensure_runtime
+from .errors import CATALOG, CATEGORIES, describe
 from .jobs import manager as job_manager
 from .live.fpga import board_state
-from .config import FRONTEND_DIST, SOURCE_ROOT, ensure_runtime
+
+log = logging.getLogger("verilab")
 
 
 @asynccontextmanager
@@ -31,10 +35,34 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="VeriLab", version=__version__, lifespan=lifespan)
+
+
+@app.exception_handler(StarletteHTTPException)
+async def _http_error(_req: Request, exc: StarletteHTTPException) -> JSONResponse:
+    """Every API error has the same shape: {detail: {code, title, category, message, hint}}."""
+    if isinstance(exc.detail, dict):
+        return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers)
+    code = "not_found" if exc.status_code == 404 else "internal"
+    return JSONResponse({"detail": {**describe(code), "message": str(exc.detail), "data": {}}},
+                        status_code=exc.status_code, headers=exc.headers)
+
+
+@app.exception_handler(Exception)
+async def _crash(_req: Request, exc: Exception) -> JSONResponse:
+    log.exception("unhandled error")
+    return JSONResponse({"detail": {**describe("internal"), "message": f"{type(exc).__name__}: {exc}", "data": {}}},
+                        status_code=500)
+
 app.include_router(data_router)
 app.include_router(env_router)
 app.include_router(jobs_router)
 app.include_router(live_router)
+
+
+@app.get("/api/errors")
+def errors() -> dict:
+    """The error catalogue: title, category and default hint per code (for the error cards)."""
+    return {"categories": CATEGORIES, "errors": {k: describe(k) for k in CATALOG}}
 
 
 @app.get("/api/health")

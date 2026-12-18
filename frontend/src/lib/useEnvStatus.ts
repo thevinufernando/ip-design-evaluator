@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getJSON, type EnvStatus } from './api'
+import { getJSON, toErrorInfo, type EnvStatus } from './api'
 
 /** Polls /api/env (faster while checks are running); pauses while the tab is hidden. */
 export function useEnvStatus(intervalMs = 5000) {
@@ -15,7 +15,7 @@ export function useEnvStatus(intervalMs = 5000) {
       setError(null)
       return s
     } catch (e) {
-      setError((e as Error).message)
+      setError(toErrorInfo(e).message)
       return null
     }
   }, [])
@@ -40,7 +40,7 @@ export function useEnvStatus(intervalMs = 5000) {
     try {
       setStatus(await getJSON<EnvStatus>('/api/env/recheck?deep=true', { method: 'POST' }))
     } catch (e) {
-      setError((e as Error).message)
+      setError(toErrorInfo(e).message)
     } finally {
       setRechecking(false)
     }

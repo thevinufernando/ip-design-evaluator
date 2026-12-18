@@ -209,7 +209,7 @@ def plan(params: dict) -> dict:
         a = parse_int(params.get("a"), "A")
         b = parse_int(params.get("b"), "B")
     except OperandError as e:
-        raise JobError("bad_input", str(e), "Enter whole numbers in decimal, e.g. 12345 or -42") from e
+        raise JobError(e.code, str(e)) from e
     signed = a < 0 or b < 0 or bool(params.get("signed"))
     need = max(min_width(a, signed), min_width(b, signed))
     w = next((x for x in WIDTHS if x >= need), None)

@@ -10,7 +10,14 @@ _BIN = re.compile(r"^[+-]?0b[01]+$")
 
 
 class OperandError(ValueError):
-    pass
+    code = "bad_input"
+
+
+class OperandTooLarge(OperandError):
+    code = "too_large"
+
+
+MAX_CHARS = 140   # a 128-bit value has at most 39 decimal digits; anything this long is a typo
 
 
 def parse_int(text: object, name: str = "operand") -> int:
@@ -22,6 +29,8 @@ def parse_int(text: object, name: str = "operand") -> int:
     s = re.sub(r"[\s_,]", "", str(text or "")).lower()
     if not s:
         raise OperandError(f"{name} is empty")
+    if len(s) > MAX_CHARS:
+        raise OperandTooLarge(f"{name} has {len(s)} characters: far beyond 128 bits")
     if _DEC.match(s) or _HEX.match(s) or _BIN.match(s):
         sign = -1 if s.startswith("-") else 1
         return sign * int(s.lstrip("+-"), 0) if not _DEC.match(s) else int(s, 10)

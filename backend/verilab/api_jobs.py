@@ -32,8 +32,7 @@ def submit(req: JobRequest) -> dict:
     try:
         return manager.submit(req.kind, req.params).snapshot()
     except JobError as e:     # rejected before queueing (bad input, unknown kind)
-        raise HTTPException(422 if e.code != "unknown_kind" else 404,
-                            {"code": e.code, "message": e.message, "hint": e.hint, "data": e.data}) from e
+        raise HTTPException(422 if e.code != "unknown_kind" else 404, e.as_dict()) from e
 
 
 @router.get("/api/jobs/{jid}")
@@ -50,6 +49,16 @@ def cancel(jid: str) -> dict:
         return manager.cancel(jid).snapshot()
     except KeyError:
         raise HTTPException(404, f"unknown job {jid}") from None
+
+
+@router.post("/api/jobs/{jid}/retry", status_code=201)
+def retry(jid: str) -> dict:
+    try:
+        return manager.retry(jid).snapshot()
+    except KeyError:
+        raise HTTPException(404, f"unknown job {jid}") from None
+    except JobError as e:     # e.g. the board build disappeared since
+        raise HTTPException(422, e.as_dict()) from e
 
 
 @router.websocket("/ws")

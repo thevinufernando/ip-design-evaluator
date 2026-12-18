@@ -3,7 +3,7 @@ import {
   AlertTriangle, CheckCircle2, CircleDashed, Cpu, FolderGit2, Loader2, MemoryStick, RefreshCw, Waves, X, XCircle,
 } from 'lucide-react'
 import type { CheckState, EnvCheck } from '../lib/api'
-import { useEnvStatus } from '../lib/useEnvStatus'
+import { useEnv } from '../lib/env'
 
 const DOT: Record<CheckState, string> = {
   ok: 'bg-lab-500 shadow-[0_0_10px_2px] shadow-lab-500/60',
@@ -52,10 +52,10 @@ const GROUPS: [string, string][] = [
 export default function StatusLights({ open, onOpenChange, compact }: {
   open: boolean; onOpenChange: (open: boolean) => void; compact: boolean
 }) {
-  const { status, error, recheck, rechecking } = useEnvStatus()
+  const { status, error, recheck, rechecking } = useEnv()
   const setOpen = onOpenChange
-  const caps = status?.capabilities
-  const offline: CheckState = error ? 'error' : 'checking'
+  const caps = error ? undefined : status?.capabilities          // stale while the backend is down: show offline
+  const offline: CheckState = error ? 'unknown' : 'checking'   // backend down: state unknown (the banner says why)
   const tip = (c?: { reasons: string[]; state: CheckState }) =>
     !c ? (error ?? 'connecting…') : c.reasons.length ? c.reasons.join('\n') : c.state === 'ok' ? 'ready' : c.state
 

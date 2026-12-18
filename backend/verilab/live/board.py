@@ -68,7 +68,7 @@ def plan(params: dict) -> dict:
         a = parse_int(params.get("a"), "A")
         b = parse_int(params.get("b"), "B")
     except OperandError as e:
-        raise JobError("bad_input", str(e), "Enter whole numbers in decimal, e.g. 12345 or -42") from e
+        raise JobError(e.code, str(e)) from e
     need = {"A": (min_width(a, a < 0), a < 0), "B": (min_width(b, b < 0), b < 0)}
     for name, (w, _) in need.items():
         if w > 128:

@@ -1,15 +1,18 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { Cpu, Loader2, MemoryStick, Play, RotateCcw, Waves } from 'lucide-react'
+import { Cpu, Loader2, MemoryStick, Play, RefreshCw, RotateCcw, Settings2, Waves } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { toErrorInfo, type ErrorInfo } from '../../lib/api'
+import { useEnv, useTargetReadiness, type Target } from '../../lib/env'
 import { isActive, useJobs } from '../../lib/jobs'
 import { usePlan, useDesigns, type BoardPlan, type BoardResult, type NiosPlan, type NiosResult, type SimPlan, type SimResult } from '../../lib/live'
 import ErrorCard from '../ErrorCard'
 import JobCard from '../JobCard'
 import BoardResultCard from './BoardResultCard'
 import NiosResultCard from './NiosResultCard'
+import OperandInput from './OperandInput'
 import SimResultCard from './SimResultCard'
+import { analyseOperand } from '../../lib/operand'
 
-type Target = 'board' | 'sim' | 'nios'
 const WIDTHS = [8, 16, 32, 64, 128]
 
 /** One live product on the FPGA board, in Questa or on the Nios V (Steps 5–7). Becomes part of the Live Lab in Step 10. */
@@ -30,19 +33,26 @@ export default function LiveRunPanel() {
 
   const d = designs.find((x) => x.key === design)
   const hasSwap = !!d?.sim?.params && 'AUTO_SWAP' in d.sim.params
-  const ready = design && a.trim() && b.trim()
+  // only well-formed operands go to the server (the field itself explains what is wrong)
+  const ready = !!design && analyseOperand(a).ok && analyseOperand(b).ok
   const boardBody = ready && target === 'board' ? { design, a, b } : null
   const simBody = ready && target === 'sim'
     ? { design, a, b, ...(wa ? { wa } : {}), ...(wb ? { wb } : {}), ...(hasSwap && noSwap ? { options: { AUTO_SWAP: 0 } } : {}) }
     : null
-  const niosBody = a.trim() && b.trim() && target === 'nios' ? { a, b } : null
+  const niosBody = analyseOperand(a).ok && analyseOperand(b).ok && target === 'nios' ? { a, b } : null
   const bp = usePlan<BoardPlan>('/api/live/board/plan', boardBody)
   const sp = usePlan<SimPlan>('/api/live/sim/plan', simBody)
   const np = usePlan<NiosPlan>('/api/live/nios/plan', niosBody)
   const { plan, error, loading } = target === 'board' ? bp : target === 'sim' ? sp : np
 
   const [jobId, setJobId] = useState<string | null>(null)
-  const [submitErr, setSubmitErr] = useState<string | null>(null)
+  const [submitErr, setSubmitErr] = useState<ErrorInfo | null>(null)
+  const { cap, ready: targetReady } = useTargetReadiness(target)
+  const { setEnvOpen, recheck, rechecking } = useEnv()
+  const capCode = !cap ? 'internal' : target === 'sim'
+    ? (cap.reasons.some((r) => /licen/i.test(r)) ? 'questa_license' : 'tool_missing')
+    : cap.reasons.some((r) => /not detected/i.test(r)) ? 'no_cable'
+      : cap.reasons.some((r) => /in use/i.test(r)) ? 'cable_busy' : 'board_error'
   const { jobs, submit } = useJobs()
   const job = useMemo(() => jobs.find((j) => j.id === jobId) ?? null, [jobs, jobId])
   const busy = !!job && isActive(job)
@@ -57,7 +67,7 @@ export default function LiveRunPanel() {
           : await submit('nios.multiply', { a, b, force_program: reprogram })
       setJobId(j.id)
     } catch (e) {
-      setSubmitErr((e as Error).message)
+      setSubmitErr(toErrorInfo(e))
     }
   }
 
@@ -96,19 +106,15 @@ export default function LiveRunPanel() {
               </select>
             </label>
           )}
-          <label className="text-xs text-zinc-400">A (decimal)
-            <input value={a} onChange={(e) => setA(e.target.value)} className={`${input} mt-1`} inputMode="numeric" spellCheck={false} />
-          </label>
-          <label className="text-xs text-zinc-400">B (decimal)
-            <input value={b} onChange={(e) => setB(e.target.value)} className={`${input} mt-1`} inputMode="numeric" spellCheck={false} />
-          </label>
+          <OperandInput label="A (decimal)" value={a} onChange={setA} />
+          <OperandInput label="B (decimal)" value={b} onChange={setB} />
         </div>
 
         <div className="mt-3 min-h-[2.5rem]">
           <AnimatePresence mode="wait">
             {error ? (
               <motion.div key="err" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-                <ErrorCard title={target === 'board' ? 'Cannot run on the board' : 'Cannot simulate'} message={error.message} hint={error.hint} code={error.code} />
+                <ErrorCard error={error} />
               </motion.div>
             ) : plan && target === 'board' ? (
               <motion.div key={'b' + (plan as BoardPlan).build.name} initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
@@ -169,16 +175,25 @@ export default function LiveRunPanel() {
                 Record waveform</label>
             </div>
           )}
-          <motion.button whileTap={{ scale: 0.96 }} onClick={run} disabled={!plan || busy}
+          <motion.button whileTap={{ scale: 0.96 }} onClick={run} disabled={!plan || busy || !targetReady}
+            title={!targetReady ? 'The environment is not ready for this target' : undefined}
             className="flex items-center gap-2 rounded-lg bg-lab-500 px-4 py-2 text-sm font-semibold text-ink-950 shadow-[0_0_20px] shadow-lab-500/30 transition hover:bg-lab-400 disabled:cursor-not-allowed disabled:bg-ink-600 disabled:text-zinc-500 disabled:shadow-none">
             {busy ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />}
             {busy ? 'Running…' : target === 'board' ? 'Run on board' : target === 'sim' ? 'Simulate' : 'Run on Nios V'}
           </motion.button>
         </div>
-        {submitErr && <div className="mt-3"><ErrorCard title="Could not start" message={submitErr} /></div>}
+        {!targetReady && cap && (
+          <div className="mt-3">
+            <ErrorCard code={capCode} title={`${cap.name}: not ready`} message={cap.reasons.join(' · ')} actions={[
+              { label: 'Open environment', onClick: () => setEnvOpen(true), icon: <Settings2 className="size-3.5" /> },
+              { label: rechecking ? 'Checking…' : 'Re-check', onClick: () => { void recheck() }, icon: <RefreshCw className={`size-3.5 ${rechecking ? 'animate-spin' : ''}`} /> },
+            ]} />
+          </div>
+        )}
+        {submitErr && <div className="mt-3"><ErrorCard error={submitErr} /></div>}
       </div>
 
-      {job && job.state !== 'done' && <ul><JobCard job={job} /></ul>}
+      {job && job.state !== 'done' && <ul><JobCard job={job} onRetried={setJobId} /></ul>}
       {job?.state === 'done' && job.kind === 'board.multiply' && <BoardResultCard r={job.result as unknown as BoardResult} />}
       {job?.state === 'done' && job.kind === 'sim.multiply' && <SimResultCard r={job.result as unknown as SimResult} />}
       {job?.state === 'done' && job.kind === 'nios.multiply' && <NiosResultCard r={job.result as unknown as NiosResult} />}

@@ -4,7 +4,7 @@ export type JobState = 'queued' | 'running' | 'done' | 'failed' | 'cancelled'
 export type StepState = 'pending' | 'running' | 'done' | 'failed' | 'cancelled'
 
 export interface JobStep { name: string; state: StepState; started: number | null; ended: number | null; detail: string }
-export interface JobErrorInfo { code: string; message: string; hint: string; data: Record<string, unknown> }
+export interface JobErrorInfo { code: string; title?: string; category?: string; message: string; hint: string; data: Record<string, unknown> }
 
 export interface Job {
   id: string
@@ -35,6 +35,7 @@ export interface JobsApi {
   conn: Conn
   submit: (kind: string, params?: Record<string, unknown>) => Promise<Job>
   cancel: (id: string) => Promise<void>
+  retry: (id: string) => Promise<Job>
   loadLogs: (id: string) => Promise<void>
 }
 

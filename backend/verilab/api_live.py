@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from .jobs import JobError
-from .live import board, nios, sim
+from .live import board, nios, reference, sim
 from .live.fpga import board_state
 
 router = APIRouter(prefix="/api/live", tags=["live"])
@@ -22,7 +22,7 @@ class PlanRequest(BaseModel):
 
 
 def _err(e: JobError) -> HTTPException:
-    return HTTPException(422, {"code": e.code, "message": e.message, "hint": e.hint, "data": e.data})
+    return HTTPException(422, e.as_dict())
 
 
 @router.get("/board/builds")
@@ -100,3 +100,35 @@ def nios_program() -> dict:
     f = nios.NIOS_DIR / "build_info.json"
     return {"built": f.exists(), **(json.loads(f.read_text()) if f.exists() else {}),
             "routines": nios.ROUTINES, "source": str(nios.MAIN_C.name)}
+
+
+class DivideRequest(BaseModel):
+    a: str | int
+    b: str | int
+    signed: bool | None = None
+
+
+class MatrixRequest(BaseModel):
+    size: int
+    a: list[list[str | int]]
+    b: list[list[str | int]]
+    element_width: int = 8
+    signed: bool = True
+
+
+@router.post("/divider/check")
+def divider_check(req: DivideRequest) -> dict:
+    """Input check + Python reference quotient/remainder (the divider hardware is not built yet)."""
+    try:
+        return reference.divide(req.model_dump())
+    except JobError as e:
+        raise _err(e) from e
+
+
+@router.post("/matrix/check")
+def matrix_check(req: MatrixRequest) -> dict:
+    """Input check (per cell) + Python reference product (the matrix multiplier is not built yet)."""
+    try:
+        return reference.matrix(req.model_dump())
+    except JobError as e:
+        raise _err(e) from e

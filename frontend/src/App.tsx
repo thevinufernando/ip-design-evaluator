@@ -1,15 +1,16 @@
-import { Cpu } from 'lucide-react'
-import { motion } from 'motion/react'
+import { Cpu, Unplug } from 'lucide-react'
+import { AnimatePresence, motion } from 'motion/react'
 import { useCallback, useEffect, useState } from 'react'
 import { ActivityButton, ActivityDrawer } from './components/ActivityPanel'
 import StatusLights from './components/StatusLights'
 import LiveRunPanel from './components/live/LiveRunPanel'
 import { DOCK_QUERY, DRAWER_SPRING, DRAWER_W } from './lib/layout'
+import { useEnv } from './lib/env'
 import { useMediaQuery } from './lib/useMediaQuery'
 
 export default function App() {
   const [activityOpen, setActivityOpen] = useState(false)
-  const [envOpen, setEnvOpen] = useState(false)
+  const { envOpen, setEnvOpen, error: backendDown } = useEnv()
   const docked = useMediaQuery(DOCK_QUERY)            // wide screen: drawer sits beside the page
   const wide = useMediaQuery('(min-width: 1360px)')   // room for full labels next to a docked drawer
   const sm = useMediaQuery('(min-width: 640px)')
@@ -22,11 +23,11 @@ export default function App() {
       if (!o && !docked) setEnvOpen(false)
       return !o
     })
-  }, [docked])
+  }, [docked, setEnvOpen])
   const changeEnv = useCallback((o: boolean) => {
     if (o && !docked) setActivityOpen(false)
     setEnvOpen(o)
-  }, [docked])
+  }, [docked, setEnvOpen])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -36,7 +37,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [envOpen, activityOpen])
+  }, [envOpen, activityOpen, setEnvOpen])
 
   return (
     <>
@@ -59,6 +60,16 @@ export default function App() {
             </div>
           </div>
         </header>
+        <AnimatePresence>
+          {backendDown && (
+            <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }}
+              className="overflow-hidden border-b border-err-400/30 bg-err-400/10">
+              <div className="mx-auto flex max-w-7xl items-center gap-2 px-6 py-2 text-sm text-err-400">
+                <Unplug className="size-4" /> The VeriLab backend is not reachable. Live runs and data are unavailable until it is back; retrying every few seconds…
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
         <main className="mx-auto w-full max-w-5xl flex-1 p-6 md:p-8">
           <LiveRunPanel />
         </main>

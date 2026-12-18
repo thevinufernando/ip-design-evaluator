@@ -9,7 +9,7 @@ export function JobsProvider({ children }: { children: React.ReactNode }) {
   const [jobs, setJobs] = useState<Record<string, Job>>({})
   const [logs, setLogs] = useState<Record<string, string[]>>({})
   const [conn, setConn] = useState<Conn>('connecting')
-  const retry = useRef(0)
+  const reconnects = useRef(0)
 
   const upsert = useCallback((j: Job) => setJobs((m) => ({ ...m, [j.id]: { ...m[j.id], ...j } })), [])
 
@@ -23,7 +23,7 @@ export function JobsProvider({ children }: { children: React.ReactNode }) {
       const proto = location.protocol === 'https:' ? 'wss' : 'ws'
       ws = new WebSocket(`${proto}://${location.host}/ws`)
       ws.onopen = () => {
-        retry.current = 0
+        reconnects.current = 0
         setConn('open')
         ping = window.setInterval(() => ws?.readyState === WebSocket.OPEN && ws.send('{"type":"ping"}'), 20000)
       }
@@ -49,7 +49,7 @@ export function JobsProvider({ children }: { children: React.ReactNode }) {
         window.clearInterval(ping)
         setConn('closed')
         if (!alive) return
-        const delay = Math.min(10000, 500 * 2 ** retry.current++)
+        const delay = Math.min(10000, 500 * 2 ** reconnects.current++)
         reconnect = window.setTimeout(open, delay)
       }
     }
@@ -74,6 +74,12 @@ export function JobsProvider({ children }: { children: React.ReactNode }) {
     upsert(await getJSON<Job>(`/api/jobs/${id}/cancel`, { method: 'POST' }))
   }, [upsert])
 
+  const retry = useCallback(async (id: string) => {
+    const j = await getJSON<Job>(`/api/jobs/${id}/retry`, { method: 'POST' })
+    upsert(j)
+    return j
+  }, [upsert])
+
   const loadLogs = useCallback(async (id: string) => {
     const j = await getJSON<Job>(`/api/jobs/${id}?logs=true`)
     setLogs((m) => ({ ...m, [id]: (j.logs ?? []).slice(-MAX_LOG) }))
@@ -81,8 +87,8 @@ export function JobsProvider({ children }: { children: React.ReactNode }) {
 
   const api = useMemo<JobsApi>(() => ({
     jobs: Object.values(jobs).sort((a, b) => b.created - a.created),
-    logs, conn, submit, cancel, loadLogs,
-  }), [jobs, logs, conn, submit, cancel, loadLogs])
+    logs, conn, submit, cancel, retry, loadLogs,
+  }), [jobs, logs, conn, submit, cancel, retry, loadLogs])
 
   return <JobsContext.Provider value={api}>{children}</JobsContext.Provider>
 }

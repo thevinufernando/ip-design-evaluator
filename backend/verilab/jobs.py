@@ -26,6 +26,7 @@ from typing import Any, Callable
 
 from . import hw
 from .config import RUNTIME_DIR, assert_writable
+from .errors import describe
 from .tools import NO_WINDOW, tool_env
 
 MAX_JOBS = 200          # kept in memory
@@ -37,7 +38,13 @@ class JobError(Exception):
 
     def __init__(self, code: str, message: str, hint: str = "", data: dict | None = None):
         super().__init__(message)
-        self.code, self.message, self.hint, self.data = code, message, hint, data or {}
+        self.code, self.message, self.data = code, message, data or {}
+        self.hint = hint or describe(code)["hint"]
+
+    def as_dict(self) -> dict:
+        d = describe(self.code)
+        return {"code": self.code, "title": d["title"], "category": d["category"], "message": self.message,
+                "hint": self.hint, "data": self.data}
 
 
 class Cancelled(Exception):
@@ -63,6 +70,7 @@ class Job:
     title: str
     params: dict
     timeout_s: float
+    request: dict = field(default_factory=dict)    # the parameters as submitted (for retry)
     state: str = "queued"          # queued | running | done | failed | cancelled
     created: float = field(default_factory=time.time)
     started: float | None = None
@@ -264,9 +272,10 @@ class JobManager:
         k = self.kinds.get(kind)
         if k is None:
             raise JobError("unknown_kind", f"Unknown job kind '{kind}'")
+        request = dict(params)
         if k.validate:
             params = k.validate(params)          # raises JobError on bad input (before queueing)
-        job = Job(id=uuid.uuid4().hex[:12], kind=kind, lane=k.lane, title=k.title(params), params=params,
+        job = Job(id=uuid.uuid4().hex[:12], kind=kind, lane=k.lane, title=k.title(params), params=params, request=request,
                   timeout_s=float(params.get("timeout_s") or k.timeout_s),
                   steps=[{"name": s, "state": "pending", "started": None, "ended": None, "detail": ""} for s in k.steps])
         with self._lock:
@@ -299,6 +308,13 @@ class JobManager:
             self._emit("job", job.snapshot())
         return job
 
+    def retry(self, jid: str) -> Job:
+        """Submit a finished job again with the parameters it was submitted with."""
+        job = self.jobs.get(jid)
+        if job is None:
+            raise KeyError(jid)
+        return self.submit(job.kind, dict(job.request))
+
     def list(self, limit: int = 50) -> list[dict]:
         return [j.snapshot() for j in list(self.jobs.values())[-limit:]][::-1]
 
@@ -321,11 +337,11 @@ class JobManager:
         except Cancelled:
             self._finish(job, "cancelled", message="cancelled")
         except JobError as e:
-            job.error = {"code": e.code, "message": e.message, "hint": e.hint, "data": e.data}
+            job.error = e.as_dict()
             self._finish(job, "failed", message=e.message)
         except Exception as e:  # noqa: BLE001 - a runner bug must not kill the lane
-            job.error = {"code": "internal", "message": f"{type(e).__name__}: {e}",
-                         "hint": "This is a VeriLab bug; the log has the traceback", "data": {}}
+            job.error = JobError("internal", f"{type(e).__name__}: {e}",
+                                 "This is a VeriLab bug; the job log has the traceback").as_dict()
             ctx.log(traceback.format_exc())
             self._finish(job, "failed", message=job.error["message"])
         finally:

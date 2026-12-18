@@ -67,7 +67,7 @@ def plan(params: dict) -> dict:
         a = parse_int(params.get("a"), "A")
         b = parse_int(params.get("b"), "B")
     except OperandError as e:
-        raise JobError("bad_input", str(e), "Enter whole numbers in decimal, e.g. 12345 or -42") from e
+        raise JobError(e.code, str(e)) from e
     sa = bool(params["a_signed"]) if params.get("a_signed") is not None else a < 0
     sb = bool(params["b_signed"]) if params.get("b_signed") is not None else b < 0
     if (a < 0 and not sa) or (b < 0 and not sb):
