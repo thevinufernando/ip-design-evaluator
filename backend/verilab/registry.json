@@ -1,5 +1,5 @@
 {
-  "_comment": "VeriLab block/design registry. Describes WHERE the data of each block lives in the source project and how result rows map to design keys. Holds no measured numbers: those are read from the source files at runtime. Paths are relative to SOURCE_ROOT. Colours: 'color' = HANDOFF.md 5.4 (light figures; 'extra' = VeriLab's choice from the same reference palette, slots 6-8), 'color_dark' = the same hue's dark-surface step used by the UI (validated with the dataviz palette checker on #0b110c).",
+  "_comment": "VeriLab block/design registry. Describes WHERE the data of each block lives in the source project and how result rows map to design keys. Holds no measured numbers: those are read from the source files at runtime. Paths are relative to SOURCE_ROOT. Colours: 'color' = HANDOFF.md 5.4 (light figures; 'extra' = VeriLab's choice from the same reference palette, slots 6-8), 'color_dark' = the same hue's dark-surface step used by the UI (validated with the dataviz palette checker on #0b110c). 'slot' = the design's slot in the reference palette (1-8); charts draw coloured series in slot order, the order validated on the dark surface (worst adjacent CVD dE 10.1); designs without a slot are neutral grey ('other').",
   "device": {
     "board": "Terasic DE0-Nano",
     "fpga": "Cyclone IV E EP4CE22F17C6N",
@@ -15,17 +15,102 @@
     "fit_summary": "nios-v_software_baseline/output_files/niosv_baseline.fit.summary",
     "fit_report": "nios-v_software_baseline/output_files/niosv_baseline.fit.rpt",
     "sta_report": "nios-v_software_baseline/output_files/niosv_baseline.sta.rpt",
-    "sources": ["nios-v_software_baseline/sw/src/mul_sw.c", "nios-v_software_baseline/sw/src/mul_sw.h", "nios-v_software_baseline/sw/src/main.c"]
+    "sources": [
+      "nios-v_software_baseline/sw/src/mul_sw.c",
+      "nios-v_software_baseline/sw/src/mul_sw.h",
+      "nios-v_software_baseline/sw/src/main.c"
+    ]
   },
   "reports": [
-    {"id": "overview", "title": "Project overview", "path": "README.md"},
-    {"id": "multiplier", "title": "Multiplier block", "path": "multiplier/README.md", "block": "multiplier"},
-    {"id": "multiplier-analysis", "title": "Cross-design analysis", "path": "multiplier/analysis/ANALYSIS_REPORT.md", "block": "multiplier"},
-    {"id": "shift-and-add", "title": "Combinational shift-and-add", "path": "multiplier/shift_and_add_core/report/REPORT.md", "block": "multiplier"},
-    {"id": "sequential", "title": "Sequential multipliers", "path": "multiplier/sequential_multiplier/report/REPORT.md", "block": "multiplier"},
-    {"id": "array", "title": "Array multiplier", "path": "multiplier/array_multiplier/report/REPORT.md", "block": "multiplier"},
-    {"id": "tree", "title": "Tree multipliers (Wallace / Dadda)", "path": "multiplier/tree_multiplier/report/REPORT.md", "block": "multiplier"},
-    {"id": "software", "title": "Software baseline on Nios V/m", "path": "nios-v_software_baseline/report/REPORT.md", "block": "multiplier"}
+    {
+      "id": "overview",
+      "title": "Project overview",
+      "path": "README.md"
+    },
+    {
+      "id": "multiplier",
+      "title": "Multiplier block",
+      "path": "multiplier/README.md",
+      "block": "multiplier"
+    },
+    {
+      "id": "multiplier-analysis",
+      "title": "Cross-design analysis",
+      "path": "multiplier/analysis/ANALYSIS_REPORT.md",
+      "block": "multiplier"
+    },
+    {
+      "id": "shift-and-add",
+      "title": "Combinational shift-and-add",
+      "path": "multiplier/shift_and_add_core/report/REPORT.md",
+      "block": "multiplier"
+    },
+    {
+      "id": "sequential",
+      "title": "Sequential multipliers",
+      "path": "multiplier/sequential_multiplier/report/REPORT.md",
+      "block": "multiplier"
+    },
+    {
+      "id": "array",
+      "title": "Array multiplier",
+      "path": "multiplier/array_multiplier/report/REPORT.md",
+      "block": "multiplier"
+    },
+    {
+      "id": "tree",
+      "title": "Tree multipliers (Wallace / Dadda)",
+      "path": "multiplier/tree_multiplier/report/REPORT.md",
+      "block": "multiplier"
+    },
+    {
+      "id": "software",
+      "title": "Software baseline on Nios V/m",
+      "path": "nios-v_software_baseline/report/REPORT.md",
+      "block": "multiplier"
+    },
+    {
+      "id": "divider",
+      "title": "Divider block",
+      "path": "divider/README.md",
+      "block": "divider"
+    },
+    {
+      "id": "divider-analysis",
+      "title": "Cross-design analysis (dividers)",
+      "path": "divider/analysis/ANALYSIS_REPORT.md",
+      "block": "divider"
+    },
+    {
+      "id": "div-shift-sub",
+      "title": "Combinational shift-and-subtract",
+      "path": "divider/shift_and_substract_core/report/REPORT.md",
+      "block": "divider"
+    },
+    {
+      "id": "div-seq",
+      "title": "Sequential dividers",
+      "path": "divider/sequential_divider/report/REPORT.md",
+      "block": "divider"
+    },
+    {
+      "id": "div-array",
+      "title": "Pipelined array divider",
+      "path": "divider/array_divider/report/REPORT.md",
+      "block": "divider"
+    },
+    {
+      "id": "div-mdiv",
+      "title": "Multiplicative dividers (Newton–Raphson, Goldschmidt)",
+      "path": "divider/multiplicative_divider/report/REPORT.md",
+      "block": "divider"
+    },
+    {
+      "id": "software-div",
+      "title": "Software baseline on Nios V/m (division)",
+      "path": "nios-v_software_baseline/report/REPORT.md",
+      "block": "divider"
+    }
   ],
   "blocks": [
     {
@@ -34,99 +119,480 @@
       "folder": "multiplier",
       "summary": "multiplier/analysis/summary.csv",
       "figures": "multiplier/analysis/figures",
-      "widths": [8, 16, 32, 64, 128],
-      "sim_widths": [8, 16, 32, 64, 128],
-      "inputs": {"kind": "binary", "operands": ["a", "b"], "symbol": "×", "result_bits": "wa+wb"},
+      "widths": [
+        8,
+        16,
+        32,
+        64,
+        128
+      ],
+      "sim_widths": [
+        8,
+        16,
+        32,
+        64,
+        128
+      ],
+      "inputs": {
+        "kind": "binary",
+        "operands": [
+          "a",
+          "b"
+        ],
+        "symbol": "×",
+        "result_bits": "wa+wb"
+      },
       "projects": [
         {
           "id": "shift_and_add_core",
           "folder": "multiplier/shift_and_add_core",
-          "sweeps": ["quartus_sweep.csv", "quartus_sweep_mixed.csv"],
-          "board_prefixes": {"same": "sa", "mixed": "sa", "probe": "sa"}
+          "sweeps": [
+            "quartus_sweep.csv",
+            "quartus_sweep_mixed.csv"
+          ],
+          "board_prefixes": {
+            "same": "sa",
+            "mixed": "sa",
+            "probe": "sa"
+          }
         },
         {
           "id": "sequential_multiplier",
           "folder": "multiplier/sequential_multiplier",
-          "sweeps": ["quartus_sweep.csv"],
-          "board_prefixes": {"v1": "v1", "v2": "v2", "r2": "r2", "r4": "r4", "r8": "r8"}
+          "sweeps": [
+            "quartus_sweep.csv"
+          ],
+          "board_prefixes": {
+            "v1": "v1",
+            "v2": "v2",
+            "r2": "r2",
+            "r4": "r4",
+            "r8": "r8"
+          }
         },
         {
           "id": "array_multiplier",
           "folder": "multiplier/array_multiplier",
-          "sweeps": ["quartus_sweep.csv"],
-          "board_prefixes": {"arr": "arr", "probe": "arr"}
+          "sweeps": [
+            "quartus_sweep.csv"
+          ],
+          "board_prefixes": {
+            "arr": "arr",
+            "probe": "arr"
+          }
         },
         {
           "id": "tree_multiplier",
           "folder": "multiplier/tree_multiplier",
-          "sweeps": ["quartus_sweep.csv"],
-          "board_prefixes": {"wal": "wal", "dad": "dad", "probe_wal": "wal", "probe_dad": "dad"}
+          "sweeps": [
+            "quartus_sweep.csv"
+          ],
+          "board_prefixes": {
+            "wal": "wal",
+            "dad": "dad",
+            "probe_wal": "wal",
+            "probe_dad": "dad"
+          }
         }
       ],
       "designs": [
-        {"key": "sa", "label": "Shift-and-add (comb.)", "kind": "comb", "project": "shift_and_add_core",
-         "sweep_match": [{"revision": "shift_and_add_core"}, {"revision": "shift_and_add_mixed"}],
-         "color": "#00b894", "color_dark": "#00a888", "principle": "One ripple-carry adder per multiplier bit, chained; same-width and WA×WB versions",
-         "rtl": ["multiplier/shift_and_add_core/rtl/same_width/mult_shift_add_comb.sv", "multiplier/shift_and_add_core/rtl/same_width/shift_and_add_core.sv",
-                 "multiplier/shift_and_add_core/rtl/mixed_width/mult_shift_add_mixed_core.sv", "multiplier/shift_and_add_core/rtl/mixed_width/mult_shift_add_mixed.sv",
-                 "multiplier/shift_and_add_core/rtl/mixed_width/shift_and_add_mixed.sv"],
-         "report": "shift-and-add", "explain": ["2. Designs under test"], "model": "shift_add_comb",
-         "sim": {"module": "mult_shift_add_mixed", "sim_json": "multiplier/shift_and_add_core/sim/sim.json", "testbench": "tb_mult_mixed", "params": {"ARCH": 1, "AUTO_SWAP": 1}}},
-        {"key": "v1", "label": "Sequential v1 (textbook)", "kind": "seq", "project": "sequential_multiplier", "bits_per_cycle": 1,
-         "sweep_match": [{"VARIANT": "1"}], "color": "#008a17", "color_dark": "#0aac23", "color_extra": true,
-         "principle": "One bit per cycle, 2W-bit adder, shifting multiplicand",
-         "rtl": ["multiplier/sequential_multiplier/rtl/v1_textbook/seq_mult_v1.sv", "multiplier/sequential_multiplier/rtl/sequential_multiplier.sv"],
-         "report": "sequential", "explain": ["2. Designs under test", "9. Signed operation"], "model": "seq_v1",
-         "sim": {"module": "sequential_multiplier", "sim_json": "multiplier/sequential_multiplier/sim/sim.json", "testbench": "tb_seq_v1_v2", "params": {"VARIANT": 1, "BITS_PER_CYCLE": 1, "AUTO_SWAP": 1}}},
-        {"key": "v2", "label": "Sequential v2 (single adder)", "kind": "seq", "project": "sequential_multiplier", "bits_per_cycle": 1,
-         "sweep_match": [{"VARIANT": "2"}], "color": "#257de0", "color_dark": "#338ced",
-         "principle": "One bit per cycle, one (W+1)-bit adder, product register shifts right",
-         "rtl": ["multiplier/sequential_multiplier/rtl/v2_single_adder/seq_mult_v2.sv", "multiplier/sequential_multiplier/rtl/sequential_multiplier.sv"],
-         "report": "sequential", "explain": ["2. Designs under test", "9. Signed operation"], "model": "seq_v2",
-         "sim": {"module": "sequential_multiplier", "sim_json": "multiplier/sequential_multiplier/sim/sim.json", "testbench": "tb_seq_v1_v2", "params": {"VARIANT": 2, "BITS_PER_CYCLE": 1, "AUTO_SWAP": 1}}},
-        {"key": "r2", "label": "Radix-4 (2 bits/cycle)", "kind": "seq", "project": "sequential_multiplier", "bits_per_cycle": 2,
-         "sweep_match": [{"VARIANT": "3", "BITS_PER_CYCLE": "2"}], "color": "#6a4ce2", "color_dark": "#9887ef", "color_extra": true,
-         "principle": "2 bits per cycle with 2 chained adders",
-         "rtl": ["multiplier/sequential_multiplier/rtl/v3_radix/seq_mult_radix.sv", "multiplier/sequential_multiplier/rtl/sequential_multiplier.sv"],
-         "report": "sequential", "explain": ["2. Designs under test", "7. Latency, throughput and the radix design space"], "model": "seq_radix",
-         "sim": {"module": "sequential_multiplier", "sim_json": "multiplier/sequential_multiplier/sim/sim.json", "testbench": "tb_seq_v1_v2", "params": {"VARIANT": 3, "BITS_PER_CYCLE": 2, "AUTO_SWAP": 1}}},
-        {"key": "r4", "label": "Radix-16 (4 bits/cycle)", "kind": "seq", "project": "sequential_multiplier", "bits_per_cycle": 4,
-         "sweep_match": [{"VARIANT": "3", "BITS_PER_CYCLE": "4"}], "color": "#ec4647", "color_dark": "#eb6263", "color_extra": true,
-         "principle": "4 bits per cycle with 4 chained adders",
-         "rtl": ["multiplier/sequential_multiplier/rtl/v3_radix/seq_mult_radix.sv", "multiplier/sequential_multiplier/rtl/sequential_multiplier.sv"],
-         "report": "sequential", "explain": ["2. Designs under test", "7. Latency, throughput and the radix design space"], "model": "seq_radix",
-         "sim": {"module": "sequential_multiplier", "sim_json": "multiplier/sequential_multiplier/sim/sim.json", "testbench": "tb_seq_v1_v2", "params": {"VARIANT": 3, "BITS_PER_CYCLE": 4, "AUTO_SWAP": 1}}},
-        {"key": "r8", "label": "Radix-256 (8 bits/cycle)", "kind": "seq", "project": "sequential_multiplier", "bits_per_cycle": 8,
-         "sweep_match": [{"VARIANT": "3", "BITS_PER_CYCLE": "8"}], "color": "#f47230", "color_dark": "#e76624",
-         "principle": "8 bits per cycle with 8 chained adders",
-         "rtl": ["multiplier/sequential_multiplier/rtl/v3_radix/seq_mult_radix.sv", "multiplier/sequential_multiplier/rtl/sequential_multiplier.sv"],
-         "report": "sequential", "explain": ["2. Designs under test", "7. Latency, throughput and the radix design space"], "model": "seq_radix",
-         "sim": {"module": "sequential_multiplier", "sim_json": "multiplier/sequential_multiplier/sim/sim.json", "testbench": "tb_seq_v1_v2", "params": {"VARIANT": 3, "BITS_PER_CYCLE": 8, "AUTO_SWAP": 1}}},
-        {"key": "arr", "label": "Array (carry-save)", "kind": "comb", "project": "array_multiplier",
-         "sweep_match": [{}], "color": "#f2a600", "color_dark": "#d28e05",
-         "principle": "W rows of full adders, carries passed diagonally, one final carry-chain adder; modified Baugh-Wooley for signed",
-         "rtl": ["multiplier/array_multiplier/rtl/array_mult_core.sv", "multiplier/array_multiplier/rtl/array_mult.sv", "multiplier/array_multiplier/rtl/array_multiplier.sv"],
-         "report": "array", "explain": ["2. Design under test"], "model": "carry_save",
-         "sim": {"module": "array_mult", "sim_json": "multiplier/array_multiplier/sim/sim.json", "testbench": "tb_array_mult", "params": {"FINAL_ADDER": 0, "AUTO_SWAP": 1}}},
-        {"key": "wal", "label": "Wallace tree", "kind": "comb", "project": "tree_multiplier",
-         "sweep_match": [{"TREE": "0"}], "color": "#8a8a8a", "color_dark": "#8b8b8b",
-         "principle": "Same partial products, column-wise reduction in log-depth stages (greedy)",
-         "rtl": ["multiplier/tree_multiplier/rtl/tree_mult_core.sv", "multiplier/tree_multiplier/rtl/tree_mult.sv", "multiplier/tree_multiplier/rtl/tree_multiplier.sv"],
-         "report": "tree", "explain": ["2. Design under test"], "model": "tree",
-         "sim": {"module": "tree_mult", "sim_json": "multiplier/tree_multiplier/sim/sim.json", "testbench": "tb_tree_mult", "params": {"TREE": 0}}},
-        {"key": "dad", "label": "Dadda tree", "kind": "comb", "project": "tree_multiplier",
-         "sweep_match": [{"TREE": "1"}], "color": "#ee7fac", "color_dark": "#e24d8b",
-         "principle": "Minimal adders per stage, targets 2, 3, 4, 6, 9, 13, 19, 28, 42, 63, …",
-         "rtl": ["multiplier/tree_multiplier/rtl/tree_mult_core.sv", "multiplier/tree_multiplier/rtl/tree_mult.sv", "multiplier/tree_multiplier/rtl/tree_multiplier.sv"],
-         "report": "tree", "explain": ["2. Design under test"], "model": "tree",
-         "sim": {"module": "tree_mult", "sim_json": "multiplier/tree_multiplier/sim/sim.json", "testbench": "tb_tree_mult", "params": {"TREE": 1}}},
-        {"key": "c_sw", "label": "Software: compiler *", "kind": "sw", "project": null, "sw_impl": "c",
-         "color": "#191919", "color_dark": "#e4e4e7", "principle": "C * on Nios V/m (RV32I, no multiply instruction): libgcc shift-and-add loop",
-         "rtl": [], "sources": ["nios-v_software_baseline/sw/src/mul_sw.c"], "report": "software", "explain": ["2.2 Software — multiplication", "4.2 How libgcc multiplies"], "model": null},
-        {"key": "sa_sw", "label": "Software: hand-written shift-and-add", "kind": "sw", "project": null, "sw_impl": "shift_add",
-         "color": "#666666", "color_dark": "#a1a1aa", "principle": "The sequential v2 algorithm in C, multi-word",
-         "rtl": [], "sources": ["nios-v_software_baseline/sw/src/mul_sw.c"], "report": "software", "explain": ["2.2 Software — multiplication", "4.3 Compiler"], "model": null}
-      ]
+        {
+          "key": "sa",
+          "label": "Shift-and-add (comb.)",
+          "kind": "comb",
+          "project": "shift_and_add_core",
+          "sweep_match": [
+            {
+              "revision": "shift_and_add_core"
+            },
+            {
+              "revision": "shift_and_add_mixed"
+            }
+          ],
+          "color": "#00b894",
+          "color_dark": "#00a888",
+          "principle": "One ripple-carry adder per multiplier bit, chained; same-width and WA×WB versions",
+          "rtl": [
+            "multiplier/shift_and_add_core/rtl/same_width/mult_shift_add_comb.sv",
+            "multiplier/shift_and_add_core/rtl/same_width/shift_and_add_core.sv",
+            "multiplier/shift_and_add_core/rtl/mixed_width/mult_shift_add_mixed_core.sv",
+            "multiplier/shift_and_add_core/rtl/mixed_width/mult_shift_add_mixed.sv",
+            "multiplier/shift_and_add_core/rtl/mixed_width/shift_and_add_mixed.sv"
+          ],
+          "report": "shift-and-add",
+          "explain": [
+            "2. Designs under test"
+          ],
+          "model": "shift_add_comb",
+          "sim": {
+            "module": "mult_shift_add_mixed",
+            "sim_json": "multiplier/shift_and_add_core/sim/sim.json",
+            "testbench": "tb_mult_mixed",
+            "params": {
+              "ARCH": 1,
+              "AUTO_SWAP": 1
+            }
+          },
+          "slot": 3
+        },
+        {
+          "key": "v1",
+          "label": "Sequential v1 (textbook)",
+          "kind": "seq",
+          "project": "sequential_multiplier",
+          "bits_per_cycle": 1,
+          "sweep_match": [
+            {
+              "VARIANT": "1"
+            }
+          ],
+          "color": "#008a17",
+          "color_dark": "#0aac23",
+          "color_extra": true,
+          "principle": "One bit per cycle, 2W-bit adder, shifting multiplicand",
+          "rtl": [
+            "multiplier/sequential_multiplier/rtl/v1_textbook/seq_mult_v1.sv",
+            "multiplier/sequential_multiplier/rtl/sequential_multiplier.sv"
+          ],
+          "report": "sequential",
+          "explain": [
+            "2. Designs under test",
+            "9. Signed operation"
+          ],
+          "model": "seq_v1",
+          "sim": {
+            "module": "sequential_multiplier",
+            "sim_json": "multiplier/sequential_multiplier/sim/sim.json",
+            "testbench": "tb_seq_v1_v2",
+            "params": {
+              "VARIANT": 1,
+              "BITS_PER_CYCLE": 1,
+              "AUTO_SWAP": 1
+            }
+          },
+          "slot": 6
+        },
+        {
+          "key": "v2",
+          "label": "Sequential v2 (single adder)",
+          "kind": "seq",
+          "project": "sequential_multiplier",
+          "bits_per_cycle": 1,
+          "sweep_match": [
+            {
+              "VARIANT": "2"
+            }
+          ],
+          "color": "#257de0",
+          "color_dark": "#338ced",
+          "principle": "One bit per cycle, one (W+1)-bit adder, product register shifts right",
+          "rtl": [
+            "multiplier/sequential_multiplier/rtl/v2_single_adder/seq_mult_v2.sv",
+            "multiplier/sequential_multiplier/rtl/sequential_multiplier.sv"
+          ],
+          "report": "sequential",
+          "explain": [
+            "2. Designs under test",
+            "9. Signed operation"
+          ],
+          "model": "seq_v2",
+          "sim": {
+            "module": "sequential_multiplier",
+            "sim_json": "multiplier/sequential_multiplier/sim/sim.json",
+            "testbench": "tb_seq_v1_v2",
+            "params": {
+              "VARIANT": 2,
+              "BITS_PER_CYCLE": 1,
+              "AUTO_SWAP": 1
+            }
+          },
+          "slot": 1
+        },
+        {
+          "key": "r2",
+          "label": "Radix-4 (2 bits/cycle)",
+          "kind": "seq",
+          "project": "sequential_multiplier",
+          "bits_per_cycle": 2,
+          "sweep_match": [
+            {
+              "VARIANT": "3",
+              "BITS_PER_CYCLE": "2"
+            }
+          ],
+          "color": "#6a4ce2",
+          "color_dark": "#9887ef",
+          "color_extra": true,
+          "principle": "2 bits per cycle with 2 chained adders",
+          "rtl": [
+            "multiplier/sequential_multiplier/rtl/v3_radix/seq_mult_radix.sv",
+            "multiplier/sequential_multiplier/rtl/sequential_multiplier.sv"
+          ],
+          "report": "sequential",
+          "explain": [
+            "2. Designs under test",
+            "7. Latency, throughput and the radix design space"
+          ],
+          "model": "seq_radix",
+          "sim": {
+            "module": "sequential_multiplier",
+            "sim_json": "multiplier/sequential_multiplier/sim/sim.json",
+            "testbench": "tb_seq_v1_v2",
+            "params": {
+              "VARIANT": 3,
+              "BITS_PER_CYCLE": 2,
+              "AUTO_SWAP": 1
+            }
+          },
+          "slot": 7
+        },
+        {
+          "key": "r4",
+          "label": "Radix-16 (4 bits/cycle)",
+          "kind": "seq",
+          "project": "sequential_multiplier",
+          "bits_per_cycle": 4,
+          "sweep_match": [
+            {
+              "VARIANT": "3",
+              "BITS_PER_CYCLE": "4"
+            }
+          ],
+          "color": "#ec4647",
+          "color_dark": "#eb6263",
+          "color_extra": true,
+          "principle": "4 bits per cycle with 4 chained adders",
+          "rtl": [
+            "multiplier/sequential_multiplier/rtl/v3_radix/seq_mult_radix.sv",
+            "multiplier/sequential_multiplier/rtl/sequential_multiplier.sv"
+          ],
+          "report": "sequential",
+          "explain": [
+            "2. Designs under test",
+            "7. Latency, throughput and the radix design space"
+          ],
+          "model": "seq_radix",
+          "sim": {
+            "module": "sequential_multiplier",
+            "sim_json": "multiplier/sequential_multiplier/sim/sim.json",
+            "testbench": "tb_seq_v1_v2",
+            "params": {
+              "VARIANT": 3,
+              "BITS_PER_CYCLE": 4,
+              "AUTO_SWAP": 1
+            }
+          },
+          "slot": 8
+        },
+        {
+          "key": "r8",
+          "label": "Radix-256 (8 bits/cycle)",
+          "kind": "seq",
+          "project": "sequential_multiplier",
+          "bits_per_cycle": 8,
+          "sweep_match": [
+            {
+              "VARIANT": "3",
+              "BITS_PER_CYCLE": "8"
+            }
+          ],
+          "color": "#f47230",
+          "color_dark": "#e76624",
+          "principle": "8 bits per cycle with 8 chained adders",
+          "rtl": [
+            "multiplier/sequential_multiplier/rtl/v3_radix/seq_mult_radix.sv",
+            "multiplier/sequential_multiplier/rtl/sequential_multiplier.sv"
+          ],
+          "report": "sequential",
+          "explain": [
+            "2. Designs under test",
+            "7. Latency, throughput and the radix design space"
+          ],
+          "model": "seq_radix",
+          "sim": {
+            "module": "sequential_multiplier",
+            "sim_json": "multiplier/sequential_multiplier/sim/sim.json",
+            "testbench": "tb_seq_v1_v2",
+            "params": {
+              "VARIANT": 3,
+              "BITS_PER_CYCLE": 8,
+              "AUTO_SWAP": 1
+            }
+          },
+          "slot": 2
+        },
+        {
+          "key": "arr",
+          "label": "Array (carry-save)",
+          "kind": "comb",
+          "project": "array_multiplier",
+          "sweep_match": [
+            {}
+          ],
+          "color": "#f2a600",
+          "color_dark": "#d28e05",
+          "principle": "W rows of full adders, carries passed diagonally, one final carry-chain adder; modified Baugh-Wooley for signed",
+          "rtl": [
+            "multiplier/array_multiplier/rtl/array_mult_core.sv",
+            "multiplier/array_multiplier/rtl/array_mult.sv",
+            "multiplier/array_multiplier/rtl/array_multiplier.sv"
+          ],
+          "report": "array",
+          "explain": [
+            "2. Design under test"
+          ],
+          "model": "carry_save",
+          "sim": {
+            "module": "array_mult",
+            "sim_json": "multiplier/array_multiplier/sim/sim.json",
+            "testbench": "tb_array_mult",
+            "params": {
+              "FINAL_ADDER": 0,
+              "AUTO_SWAP": 1
+            }
+          },
+          "slot": 4
+        },
+        {
+          "key": "wal",
+          "label": "Wallace tree",
+          "kind": "comb",
+          "project": "tree_multiplier",
+          "sweep_match": [
+            {
+              "TREE": "0"
+            }
+          ],
+          "color": "#8a8a8a",
+          "color_dark": "#8b8b8b",
+          "principle": "Same partial products, column-wise reduction in log-depth stages (greedy)",
+          "rtl": [
+            "multiplier/tree_multiplier/rtl/tree_mult_core.sv",
+            "multiplier/tree_multiplier/rtl/tree_mult.sv",
+            "multiplier/tree_multiplier/rtl/tree_multiplier.sv"
+          ],
+          "report": "tree",
+          "explain": [
+            "2. Design under test"
+          ],
+          "model": "tree",
+          "sim": {
+            "module": "tree_mult",
+            "sim_json": "multiplier/tree_multiplier/sim/sim.json",
+            "testbench": "tb_tree_mult",
+            "params": {
+              "TREE": 0
+            }
+          }
+        },
+        {
+          "key": "dad",
+          "label": "Dadda tree",
+          "kind": "comb",
+          "project": "tree_multiplier",
+          "sweep_match": [
+            {
+              "TREE": "1"
+            }
+          ],
+          "color": "#ee7fac",
+          "color_dark": "#e24d8b",
+          "principle": "Minimal adders per stage, targets 2, 3, 4, 6, 9, 13, 19, 28, 42, 63, …",
+          "rtl": [
+            "multiplier/tree_multiplier/rtl/tree_mult_core.sv",
+            "multiplier/tree_multiplier/rtl/tree_mult.sv",
+            "multiplier/tree_multiplier/rtl/tree_multiplier.sv"
+          ],
+          "report": "tree",
+          "explain": [
+            "2. Design under test"
+          ],
+          "model": "tree",
+          "sim": {
+            "module": "tree_mult",
+            "sim_json": "multiplier/tree_multiplier/sim/sim.json",
+            "testbench": "tb_tree_mult",
+            "params": {
+              "TREE": 1
+            }
+          },
+          "slot": 5
+        },
+        {
+          "key": "c_sw",
+          "label": "Software: compiler *",
+          "kind": "sw",
+          "project": null,
+          "sw_impl": "c",
+          "color": "#191919",
+          "color_dark": "#e4e4e7",
+          "principle": "C * on Nios V/m (RV32I, no multiply instruction): libgcc shift-and-add loop",
+          "rtl": [],
+          "sources": [
+            "nios-v_software_baseline/sw/src/mul_sw.c"
+          ],
+          "report": "software",
+          "explain": [
+            "2.2 Software — multiplication",
+            "4.2 How libgcc multiplies"
+          ],
+          "model": null
+        },
+        {
+          "key": "sa_sw",
+          "label": "Software: hand-written shift-and-add",
+          "kind": "sw",
+          "project": null,
+          "sw_impl": "shift_add",
+          "color": "#666666",
+          "color_dark": "#a1a1aa",
+          "principle": "The sequential v2 algorithm in C, multi-word",
+          "rtl": [],
+          "sources": [
+            "nios-v_software_baseline/sw/src/mul_sw.c"
+          ],
+          "report": "software",
+          "explain": [
+            "2.2 Software — multiplication",
+            "4.3 Compiler"
+          ],
+          "model": null
+        }
+      ],
+      "metrics": {
+        "board_throughput": "board_mops",
+        "throughput": "throughput_mops",
+        "per_kle": "mops_per_kle",
+        "op": "product",
+        "ops": "products",
+        "symbol": "×",
+        "outputs": [
+          "product"
+        ]
+      },
+      "software_results": {
+        "baseline": "sw_baseline.csv",
+        "raw": "sw_raw.csv",
+        "vs_hw": "sw_vs_hw.csv",
+        "bench": "mul",
+        "src_dir": "sw/src",
+        "source": "mul_sw.c",
+        "header": "mul_sw.h",
+        "ref_dis": "sw/build/app.dis",
+        "prefix_hand": "sa",
+        "nop": "mul_nop"
+      },
+      "default_shown": [
+        "v2",
+        "r8",
+        "sa",
+        "arr",
+        "dad",
+        "c_sw"
+      ],
+      "sim_template": "mult",
+      "dut_code": 1,
+      "readme": "multiplier/README.md"
     },
     {
       "id": "divider",
@@ -134,10 +600,788 @@
       "folder": "divider",
       "summary": "divider/analysis/summary.csv",
       "figures": "divider/analysis/figures",
-      "widths": [8, 16, 32, 64, 128],
-      "inputs": {"kind": "binary", "operands": ["dividend", "divisor"], "symbol": "÷", "result_bits": "quotient+remainder"},
-      "projects": [],
-      "designs": []
+      "widths": [
+        8,
+        16,
+        32,
+        64,
+        128
+      ],
+      "inputs": {
+        "kind": "binary",
+        "operands": [
+          "dividend",
+          "divisor"
+        ],
+        "symbol": "÷",
+        "result_bits": "quotient+remainder"
+      },
+      "projects": [
+        {
+          "id": "shift_and_substract_core",
+          "folder": "divider/shift_and_substract_core",
+          "sweeps": [
+            "quartus_sweep.csv"
+          ],
+          "board_names": [
+            {
+              "prefix": "div",
+              "suffix": "arch0",
+              "design": "cf"
+            },
+            {
+              "prefix": "div",
+              "design": "ct"
+            },
+            {
+              "prefix": "probe",
+              "suffix": "arch0",
+              "design": "cf"
+            },
+            {
+              "prefix": "probe",
+              "design": "ct"
+            }
+          ]
+        },
+        {
+          "id": "sequential_divider",
+          "folder": "divider/sequential_divider",
+          "sweeps": [
+            "quartus_sweep.csv"
+          ],
+          "board_names": [
+            {
+              "prefix": "v1",
+              "design": "rest"
+            },
+            {
+              "prefix": "v2",
+              "design": "nrst"
+            },
+            {
+              "prefix": "r2",
+              "design": "r2"
+            },
+            {
+              "prefix": "r4",
+              "design": "r4"
+            },
+            {
+              "prefix": "r8",
+              "design": "r8"
+            }
+          ]
+        },
+        {
+          "id": "array_divider",
+          "folder": "divider/array_divider",
+          "sweeps": [
+            "quartus_sweep.csv"
+          ],
+          "board_names": [
+            {
+              "prefix": "pipe",
+              "suffix": "k1",
+              "design": "p1"
+            },
+            {
+              "prefix": "pipe",
+              "suffix": "k2",
+              "design": "p2"
+            },
+            {
+              "prefix": "pipe",
+              "suffix": "k4",
+              "design": "p4"
+            },
+            {
+              "prefix": "pipe",
+              "suffix": "k8",
+              "design": "p8"
+            }
+          ]
+        },
+        {
+          "id": "multiplicative_divider",
+          "folder": "divider/multiplicative_divider",
+          "sweeps": [
+            "quartus_sweep.csv"
+          ],
+          "board_names": [
+            {
+              "prefix": "nr_tree",
+              "design": "nrt"
+            },
+            {
+              "prefix": "gs_tree",
+              "design": "gst"
+            },
+            {
+              "prefix": "nr_seq",
+              "design": "nrs"
+            },
+            {
+              "prefix": "gs_seq",
+              "design": "gss"
+            }
+          ]
+        }
+      ],
+      "designs": [
+        {
+          "key": "ct",
+          "label": "Combinational (trimmed)",
+          "kind": "comb",
+          "project": "shift_and_substract_core",
+          "sweep_match": [
+            {
+              "ARCH": "1"
+            }
+          ],
+          "color": "#00b894",
+          "color_dark": "#00a888",
+          "principle": "W restoring stages in series; the first stages only as wide as the dividend bits they can hold",
+          "rtl": [
+            "divider/shift_and_substract_core/rtl/div_shift_sub_core.sv",
+            "divider/shift_and_substract_core/rtl/div_shift_sub.sv",
+            "divider/shift_and_substract_core/rtl/shift_and_substract_core.sv"
+          ],
+          "report": "div-shift-sub",
+          "explain": [
+            "2. Design under test"
+          ],
+          "model": "div_comb",
+          "sim": {
+            "module": "div_shift_sub",
+            "sim_json": "divider/shift_and_substract_core/sim/sim.json",
+            "testbench": "tb_div_shift_sub",
+            "params": {
+              "ARCH": 1
+            },
+            "interface": "comb"
+          },
+          "slot": 3
+        },
+        {
+          "key": "cf",
+          "label": "Combinational (full stages)",
+          "kind": "comb",
+          "project": "shift_and_substract_core",
+          "sweep_match": [
+            {
+              "ARCH": "0"
+            }
+          ],
+          "color": "#008a17",
+          "color_dark": "#0aac23",
+          "principle": "W restoring stages in series, every stage a full (WD+1)-bit subtractor",
+          "rtl": [
+            "divider/shift_and_substract_core/rtl/div_shift_sub_core.sv",
+            "divider/shift_and_substract_core/rtl/div_shift_sub.sv"
+          ],
+          "report": "div-shift-sub",
+          "explain": [
+            "2. Design under test"
+          ],
+          "model": "div_comb",
+          "sim": {
+            "module": "div_shift_sub",
+            "sim_json": "divider/shift_and_substract_core/sim/sim.json",
+            "testbench": "tb_div_shift_sub",
+            "params": {
+              "ARCH": 0
+            },
+            "interface": "comb"
+          },
+          "color_extra": true,
+          "slot": 6
+        },
+        {
+          "key": "rest",
+          "label": "Sequential restoring",
+          "kind": "seq",
+          "project": "sequential_divider",
+          "sweep_match": [
+            {
+              "VARIANT": "1"
+            }
+          ],
+          "color": "#257de0",
+          "color_dark": "#338ced",
+          "principle": "One restoring stage reused W times: trial subtraction, the borrow keeps or restores",
+          "rtl": [
+            "divider/sequential_divider/rtl/v1_restoring/seq_div_restoring.sv",
+            "divider/sequential_divider/rtl/seq_div.sv",
+            "divider/sequential_divider/rtl/sequential_divider.sv"
+          ],
+          "report": "div-seq",
+          "explain": [
+            "2. Designs under test",
+            "7. Restoring vs non-restoring"
+          ],
+          "model": "div_restoring",
+          "sim": {
+            "module": "seq_div",
+            "sim_json": "divider/sequential_divider/sim/sim.json",
+            "testbench": "tb_seq_div_v1_v2",
+            "params": {
+              "VARIANT": 1,
+              "BITS_PER_CYCLE": 1
+            },
+            "interface": "handshake"
+          },
+          "latency": "WN+1",
+          "slot": 1
+        },
+        {
+          "key": "nrst",
+          "label": "Sequential non-restoring",
+          "kind": "seq",
+          "project": "sequential_divider",
+          "sweep_match": [
+            {
+              "VARIANT": "2"
+            }
+          ],
+          "color": "#ec4647",
+          "color_dark": "#eb6263",
+          "principle": "Add or subtract by the remainder's sign, one correction cycle at the end",
+          "rtl": [
+            "divider/sequential_divider/rtl/v2_nonrestoring/seq_div_nonrestoring.sv",
+            "divider/sequential_divider/rtl/seq_div.sv",
+            "divider/sequential_divider/rtl/sequential_divider.sv"
+          ],
+          "report": "div-seq",
+          "explain": [
+            "2. Designs under test",
+            "7. Restoring vs non-restoring"
+          ],
+          "model": "div_nonrestoring",
+          "sim": {
+            "module": "seq_div",
+            "sim_json": "divider/sequential_divider/sim/sim.json",
+            "testbench": "tb_seq_div_v1_v2",
+            "params": {
+              "VARIANT": 2,
+              "BITS_PER_CYCLE": 1
+            },
+            "interface": "handshake"
+          },
+          "color_extra": true,
+          "latency": "WN+2",
+          "slot": 8
+        },
+        {
+          "key": "r2",
+          "label": "Radix-4 (2 bits/cycle)",
+          "kind": "seq",
+          "project": "sequential_divider",
+          "sweep_match": [
+            {
+              "VARIANT": "3",
+              "BITS_PER_CYCLE": "2"
+            }
+          ],
+          "color": "#f47230",
+          "color_dark": "#e76624",
+          "principle": "2 chained non-restoring steps per cycle",
+          "rtl": [
+            "divider/sequential_divider/rtl/v3_radix/seq_div_radix.sv",
+            "divider/sequential_divider/rtl/seq_div.sv",
+            "divider/sequential_divider/rtl/sequential_divider.sv"
+          ],
+          "report": "div-seq",
+          "explain": [
+            "2. Designs under test",
+            "8. Latency, throughput and the radix design space"
+          ],
+          "model": "div_radix",
+          "sim": {
+            "module": "seq_div",
+            "sim_json": "divider/sequential_divider/sim/sim.json",
+            "testbench": "tb_seq_div_radix",
+            "params": {
+              "VARIANT": 3,
+              "BITS_PER_CYCLE": 2
+            },
+            "interface": "handshake"
+          },
+          "bits_per_cycle": 2,
+          "latency": "ceil(WN/2)+2",
+          "slot": 2
+        },
+        {
+          "key": "r4",
+          "label": "Radix-16 (4 bits/cycle)",
+          "kind": "seq",
+          "project": "sequential_divider",
+          "sweep_match": [
+            {
+              "VARIANT": "3",
+              "BITS_PER_CYCLE": "4"
+            }
+          ],
+          "color": "#8a8a8a",
+          "color_dark": "#8b8b8b",
+          "principle": "4 chained non-restoring steps per cycle",
+          "rtl": [
+            "divider/sequential_divider/rtl/v3_radix/seq_div_radix.sv",
+            "divider/sequential_divider/rtl/seq_div.sv",
+            "divider/sequential_divider/rtl/sequential_divider.sv"
+          ],
+          "report": "div-seq",
+          "explain": [
+            "2. Designs under test",
+            "8. Latency, throughput and the radix design space"
+          ],
+          "model": "div_radix",
+          "sim": {
+            "module": "seq_div",
+            "sim_json": "divider/sequential_divider/sim/sim.json",
+            "testbench": "tb_seq_div_radix",
+            "params": {
+              "VARIANT": 3,
+              "BITS_PER_CYCLE": 4
+            },
+            "interface": "handshake"
+          },
+          "bits_per_cycle": 4,
+          "latency": "ceil(WN/4)+2"
+        },
+        {
+          "key": "r8",
+          "label": "Radix-256 (8 bits/cycle)",
+          "kind": "seq",
+          "project": "sequential_divider",
+          "sweep_match": [
+            {
+              "VARIANT": "3",
+              "BITS_PER_CYCLE": "8"
+            }
+          ],
+          "color": "#8a8a8a",
+          "color_dark": "#8b8b8b",
+          "principle": "8 chained non-restoring steps per cycle",
+          "rtl": [
+            "divider/sequential_divider/rtl/v3_radix/seq_div_radix.sv",
+            "divider/sequential_divider/rtl/seq_div.sv",
+            "divider/sequential_divider/rtl/sequential_divider.sv"
+          ],
+          "report": "div-seq",
+          "explain": [
+            "2. Designs under test",
+            "8. Latency, throughput and the radix design space"
+          ],
+          "model": "div_radix",
+          "sim": {
+            "module": "seq_div",
+            "sim_json": "divider/sequential_divider/sim/sim.json",
+            "testbench": "tb_seq_div_radix",
+            "params": {
+              "VARIANT": 3,
+              "BITS_PER_CYCLE": 8
+            },
+            "interface": "handshake"
+          },
+          "bits_per_cycle": 8,
+          "latency": "ceil(WN/8)+2"
+        },
+        {
+          "key": "p1",
+          "label": "Pipelined array, 1 row/stage",
+          "kind": "pipe",
+          "project": "array_divider",
+          "sweep_match": [
+            {
+              "ROWS_PER_STAGE": "1"
+            }
+          ],
+          "color": "#f2a600",
+          "color_dark": "#d28e05",
+          "principle": "The trimmed restoring array cut into pipeline stages every 1 row: a new division every clock",
+          "rtl": [
+            "divider/array_divider/rtl/div_pipe_array.sv",
+            "divider/array_divider/rtl/array_divider.sv"
+          ],
+          "report": "div-array",
+          "explain": [
+            "2. Design under test",
+            "8. Rows per stage"
+          ],
+          "model": "div_pipe",
+          "sim": {
+            "module": "div_pipe_array",
+            "sim_json": "divider/array_divider/sim/sim.json",
+            "testbench": "tb_div_pipe",
+            "params": {
+              "ROWS_PER_STAGE": 1
+            },
+            "interface": "handshake"
+          },
+          "rows_per_stage": 1,
+          "latency": "ceil(WN/1)+2",
+          "slot": 4
+        },
+        {
+          "key": "p2",
+          "label": "Pipelined array, 2 rows/stage",
+          "kind": "pipe",
+          "project": "array_divider",
+          "sweep_match": [
+            {
+              "ROWS_PER_STAGE": "2"
+            }
+          ],
+          "color": "#8a8a8a",
+          "color_dark": "#8b8b8b",
+          "principle": "The trimmed restoring array cut into pipeline stages every 2 rows: a new division every clock",
+          "rtl": [
+            "divider/array_divider/rtl/div_pipe_array.sv",
+            "divider/array_divider/rtl/array_divider.sv"
+          ],
+          "report": "div-array",
+          "explain": [
+            "2. Design under test",
+            "8. Rows per stage"
+          ],
+          "model": "div_pipe",
+          "sim": {
+            "module": "div_pipe_array",
+            "sim_json": "divider/array_divider/sim/sim.json",
+            "testbench": "tb_div_pipe",
+            "params": {
+              "ROWS_PER_STAGE": 2
+            },
+            "interface": "handshake"
+          },
+          "rows_per_stage": 2,
+          "latency": "ceil(WN/2)+2"
+        },
+        {
+          "key": "p4",
+          "label": "Pipelined array, 4 rows/stage",
+          "kind": "pipe",
+          "project": "array_divider",
+          "sweep_match": [
+            {
+              "ROWS_PER_STAGE": "4"
+            }
+          ],
+          "color": "#8a8a8a",
+          "color_dark": "#8b8b8b",
+          "principle": "The trimmed restoring array cut into pipeline stages every 4 rows: a new division every clock",
+          "rtl": [
+            "divider/array_divider/rtl/div_pipe_array.sv",
+            "divider/array_divider/rtl/array_divider.sv"
+          ],
+          "report": "div-array",
+          "explain": [
+            "2. Design under test",
+            "8. Rows per stage"
+          ],
+          "model": "div_pipe",
+          "sim": {
+            "module": "div_pipe_array",
+            "sim_json": "divider/array_divider/sim/sim.json",
+            "testbench": "tb_div_pipe",
+            "params": {
+              "ROWS_PER_STAGE": 4
+            },
+            "interface": "handshake"
+          },
+          "rows_per_stage": 4,
+          "latency": "ceil(WN/4)+2"
+        },
+        {
+          "key": "p8",
+          "label": "Pipelined array, 8 rows/stage",
+          "kind": "pipe",
+          "project": "array_divider",
+          "sweep_match": [
+            {
+              "ROWS_PER_STAGE": "8"
+            }
+          ],
+          "color": "#8a8a8a",
+          "color_dark": "#8b8b8b",
+          "principle": "The trimmed restoring array cut into pipeline stages every 8 rows: a new division every clock",
+          "rtl": [
+            "divider/array_divider/rtl/div_pipe_array.sv",
+            "divider/array_divider/rtl/array_divider.sv"
+          ],
+          "report": "div-array",
+          "explain": [
+            "2. Design under test",
+            "8. Rows per stage"
+          ],
+          "model": "div_pipe",
+          "sim": {
+            "module": "div_pipe_array",
+            "sim_json": "divider/array_divider/sim/sim.json",
+            "testbench": "tb_div_pipe",
+            "params": {
+              "ROWS_PER_STAGE": 8
+            },
+            "interface": "handshake"
+          },
+          "rows_per_stage": 8,
+          "latency": "ceil(WN/8)+2"
+        },
+        {
+          "key": "nrt",
+          "label": "Newton–Raphson, Dadda tree",
+          "kind": "mdiv",
+          "project": "multiplicative_divider",
+          "sweep_match": [
+            {
+              "ALGO": "0",
+              "MULT_ARCH": "0"
+            }
+          ],
+          "color": "#ee7fac",
+          "color_dark": "#e24d8b",
+          "principle": "Table estimate of 1/d, iterations that double the correct bits, Dadda-tree multiplier, exact correction",
+          "rtl": [
+            "divider/multiplicative_divider/rtl/mdiv_nr.sv",
+            "divider/multiplicative_divider/rtl/mdiv.sv",
+            "divider/multiplicative_divider/rtl/mdiv_gs.sv",
+            "divider/multiplicative_divider/rtl/mdiv_mul_unit.sv",
+            "divider/multiplicative_divider/rtl/multiplicative_divider.sv"
+          ],
+          "report": "div-mdiv",
+          "explain": [
+            "2. Design under test",
+            "8. Newton–Raphson vs Goldschmidt"
+          ],
+          "model": "div_mdiv",
+          "sim": {
+            "module": "mdiv",
+            "sim_json": "divider/multiplicative_divider/sim/sim.json",
+            "testbench": "tb_mdiv",
+            "params": {
+              "ALGO": 0,
+              "MULT_ARCH": 0
+            },
+            "interface": "handshake",
+            "max_width": 64
+          },
+          "algo": "nr",
+          "mult_arch": 0,
+          "latency": "data-dependent",
+          "slot": 5
+        },
+        {
+          "key": "gst",
+          "label": "Goldschmidt, 2 Dadda trees",
+          "kind": "mdiv",
+          "project": "multiplicative_divider",
+          "sweep_match": [
+            {
+              "ALGO": "1",
+              "MULT_ARCH": "0"
+            }
+          ],
+          "color": "#8a8a8a",
+          "color_dark": "#8b8b8b",
+          "principle": "Numerator and denominator multiplied in parallel towards 1, Dadda-tree multiplier, exact correction",
+          "rtl": [
+            "divider/multiplicative_divider/rtl/mdiv_gs.sv",
+            "divider/multiplicative_divider/rtl/mdiv.sv",
+            "divider/multiplicative_divider/rtl/mdiv_nr.sv",
+            "divider/multiplicative_divider/rtl/mdiv_mul_unit.sv",
+            "divider/multiplicative_divider/rtl/multiplicative_divider.sv"
+          ],
+          "report": "div-mdiv",
+          "explain": [
+            "2. Design under test",
+            "8. Newton–Raphson vs Goldschmidt"
+          ],
+          "model": "div_mdiv",
+          "sim": {
+            "module": "mdiv",
+            "sim_json": "divider/multiplicative_divider/sim/sim.json",
+            "testbench": "tb_mdiv",
+            "params": {
+              "ALGO": 1,
+              "MULT_ARCH": 0
+            },
+            "interface": "handshake",
+            "max_width": 64
+          },
+          "algo": "gs",
+          "mult_arch": 0,
+          "latency": "data-dependent"
+        },
+        {
+          "key": "nrs",
+          "label": "Newton–Raphson, sequential mult.",
+          "kind": "mdiv",
+          "project": "multiplicative_divider",
+          "sweep_match": [
+            {
+              "ALGO": "0",
+              "MULT_ARCH": "1"
+            }
+          ],
+          "color": "#8a8a8a",
+          "color_dark": "#8b8b8b",
+          "principle": "Table estimate of 1/d, iterations that double the correct bits, radix-16 sequential multiplier, exact correction",
+          "rtl": [
+            "divider/multiplicative_divider/rtl/mdiv_nr.sv",
+            "divider/multiplicative_divider/rtl/mdiv.sv",
+            "divider/multiplicative_divider/rtl/mdiv_gs.sv",
+            "divider/multiplicative_divider/rtl/mdiv_mul_unit.sv",
+            "divider/multiplicative_divider/rtl/multiplicative_divider.sv"
+          ],
+          "report": "div-mdiv",
+          "explain": [
+            "2. Design under test",
+            "8. Newton–Raphson vs Goldschmidt"
+          ],
+          "model": "div_mdiv",
+          "sim": {
+            "module": "mdiv",
+            "sim_json": "divider/multiplicative_divider/sim/sim.json",
+            "testbench": "tb_mdiv",
+            "params": {
+              "ALGO": 0,
+              "MULT_ARCH": 1
+            },
+            "interface": "handshake"
+          },
+          "algo": "nr",
+          "mult_arch": 1,
+          "latency": "data-dependent"
+        },
+        {
+          "key": "gss",
+          "label": "Goldschmidt, 2 sequential mult.",
+          "kind": "mdiv",
+          "project": "multiplicative_divider",
+          "sweep_match": [
+            {
+              "ALGO": "1",
+              "MULT_ARCH": "1"
+            }
+          ],
+          "color": "#7b61ff",
+          "color_dark": "#9887ef",
+          "principle": "Numerator and denominator multiplied in parallel towards 1, radix-16 sequential multiplier, exact correction",
+          "rtl": [
+            "divider/multiplicative_divider/rtl/mdiv_gs.sv",
+            "divider/multiplicative_divider/rtl/mdiv.sv",
+            "divider/multiplicative_divider/rtl/mdiv_nr.sv",
+            "divider/multiplicative_divider/rtl/mdiv_mul_unit.sv",
+            "divider/multiplicative_divider/rtl/multiplicative_divider.sv"
+          ],
+          "report": "div-mdiv",
+          "explain": [
+            "2. Design under test",
+            "8. Newton–Raphson vs Goldschmidt"
+          ],
+          "model": "div_mdiv",
+          "sim": {
+            "module": "mdiv",
+            "sim_json": "divider/multiplicative_divider/sim/sim.json",
+            "testbench": "tb_mdiv",
+            "params": {
+              "ALGO": 1,
+              "MULT_ARCH": 1
+            },
+            "interface": "handshake"
+          },
+          "algo": "gs",
+          "mult_arch": 1,
+          "latency": "data-dependent",
+          "slot": 7
+        },
+        {
+          "key": "c_sw",
+          "label": "Software: compiler / %",
+          "kind": "sw",
+          "project": null,
+          "sw_impl": "c",
+          "color": "#191919",
+          "color_dark": "#e4e4e7",
+          "principle": "C / and % on Nios V/m (RV32I, no divide instruction): libgcc shift-and-subtract loops; 128 bit: Knuth's algorithm D",
+          "rtl": [],
+          "sources": [
+            "nios-v_software_baseline/sw/src_div/div_sw.c"
+          ],
+          "report": "software-div",
+          "explain": [
+            "2.3 Software — division",
+            "6.2 How libgcc divides"
+          ],
+          "model": null
+        },
+        {
+          "key": "sd_sw",
+          "label": "Software: hand-written shift-and-subtract",
+          "kind": "sw",
+          "project": null,
+          "sw_impl": "shift_sub",
+          "color": "#666666",
+          "color_dark": "#a1a1aa",
+          "principle": "The sequential restoring divider's algorithm in C, multi-word",
+          "rtl": [],
+          "sources": [
+            "nios-v_software_baseline/sw/src_div/div_sw.c"
+          ],
+          "report": "software-div",
+          "explain": [
+            "2.3 Software — division",
+            "6.3 Compiler"
+          ],
+          "model": null
+        }
+      ],
+      "sim_widths": [
+        8,
+        16,
+        32,
+        64,
+        128
+      ],
+      "metrics": {
+        "board_throughput": "board_mdivs",
+        "throughput": "throughput_mdivs",
+        "per_kle": "mdivs_per_kle",
+        "op": "division",
+        "ops": "divisions",
+        "symbol": "÷",
+        "outputs": [
+          "quotient",
+          "remainder"
+        ]
+      },
+      "software_results": {
+        "baseline": "sw_div_baseline.csv",
+        "raw": "sw_div_raw.csv",
+        "vs_hw": "sw_div_vs_hw.csv",
+        "bench": "div",
+        "src_dir": "sw/src_div",
+        "source": "div_sw.c",
+        "header": "div_sw.h",
+        "ref_dis": "sw/build_div/app.dis",
+        "prefix_hand": "sd",
+        "nop": "div_nop"
+      },
+      "default_shown": [
+        "rest",
+        "r2",
+        "ct",
+        "p1",
+        "nrt",
+        "gss",
+        "c_sw"
+      ],
+      "sim_template": "div",
+      "dut_code": 2,
+      "readme": "divider/README.md",
+      "semantics": "RISC-V / C: quotient truncated toward zero, remainder with the dividend's sign; b = 0 -> q = all ones, r = dividend; MIN / -1 -> q = MIN, r = 0",
+      "speedup_scope": "board"
     },
     {
       "id": "matrix",
@@ -145,8 +1389,19 @@
       "folder": "matrix_multiplier",
       "summary": "matrix_multiplier/analysis/summary.csv",
       "figures": "matrix_multiplier/analysis/figures",
-      "sizes": [3, 5, 7],
-      "inputs": {"kind": "matrix", "operands": ["A", "B"], "symbol": "×"},
+      "sizes": [
+        3,
+        5,
+        7
+      ],
+      "inputs": {
+        "kind": "matrix",
+        "operands": [
+          "A",
+          "B"
+        ],
+        "symbol": "×"
+      },
       "projects": [],
       "designs": []
     }

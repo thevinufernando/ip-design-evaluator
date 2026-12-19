@@ -1,6 +1,7 @@
 import { motion } from 'motion/react'
 import { BadgeCheck, CheckCircle2, Cpu, History, MemoryStick, XCircle } from 'lucide-react'
 import { useState } from 'react'
+import { blockOp, expectedText } from '../../lib/blockOps'
 import { fmt, groupDigits, type NiosResult, type NiosRoutineResult } from '../../lib/live'
 import CountUp from '../compare/CountUp'
 import { OperandBlock, RadixToggle, type Radix } from './parts'
@@ -62,6 +63,7 @@ export default function NiosResultCard({ r }: { r: NiosResult }) {
   const [radix, setRadix] = useState<Radix>('dec')
   const hw = r.hardware_reference
   const [primary, second] = r.routines
+  const op = blockOp(r.block)
   return (
     <motion.div initial={{ opacity: 0, y: 10, scale: 0.99 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: 0.3 }}
       className="rounded-xl border border-ink-600 bg-ink-800/60 p-5">
@@ -70,17 +72,17 @@ export default function NiosResultCard({ r }: { r: NiosResult }) {
           <MemoryStick className="size-4 text-moss-400" />
           <span className="font-medium text-zinc-100">Nios V/m software</span>
           <span className="rounded border border-moss-400/60 px-1.5 py-px text-[10px] font-semibold text-moss-400">LIVE · NIOS V</span>
-          <span className="font-mono text-[11px] text-zinc-500">{r.width}-bit {r.signed ? 'signed' : 'unsigned'} · RV32I, no multiply instruction · {fmt(r.clk_mhz, 0)} MHz</span>
+          <span className="font-mono text-[11px] text-zinc-500">{r.width}-bit {r.signed ? 'signed' : 'unsigned'} · RV32I, no {op.noInstr} instruction · {fmt(r.clk_mhz, 0)} MHz</span>
         </div>
         <RadixToggle radix={radix} onChange={setRadix} />
       </div>
 
-      <OperandBlock a={r.operands.a} b={r.operands.b} product={primary.product} radix={radix} source="computed by the Nios V and read from its RAM" />
+      <OperandBlock a={r.operands.a} b={r.operands.b} result={primary} op={op} radix={radix} special={r.special} source="computed by the Nios V and read from its RAM" />
 
       <div className={`mt-4 flex items-center gap-2 rounded-lg px-3 py-2 text-sm ${r.all_correct ? 'bg-lab-500/10 text-lab-300' : 'bg-err-400/10 text-err-400'}`}>
         {r.all_correct ? <CheckCircle2 className="size-4" /> : <XCircle className="size-4" />}
-        {r.all_correct ? 'Both routines match the exact product computed by Python'
-          : `MISMATCH: expected ${groupDigits(r.expected.value ?? '')}`}
+        {r.all_correct ? `Both routines match the exact ${op.result} computed by Python`
+          : `MISMATCH: expected ${expectedText(r.expected, groupDigits)}`}
       </div>
 
       <div className="mt-4 grid gap-3 md:grid-cols-2">
@@ -93,7 +95,7 @@ export default function NiosResultCard({ r }: { r: NiosResult }) {
           <Cpu className="size-3.5 text-lab-500" />
           Fastest hardware measured at {hw.width} bits (stored): <span className="text-zinc-200">{hw.label}</span>
           <span className="font-mono text-lab-300">· {hw.board_latency_cycles} cycles</span> on the board
-          {hw.board_source === 'formula' && <span className="rounded border border-warn-400/50 px-1 text-[10px] text-warn-400">derived ⌈W/k⌉+1, not run on the board</span>}
+          {hw.board_source === 'formula' && <span className="rounded border border-warn-400/50 px-1 text-[10px] text-warn-400">derived from the latency formula, not run on the board</span>}
         </div>
       )}
 

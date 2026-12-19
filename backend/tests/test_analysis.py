@@ -36,3 +36,18 @@ def test_option_pairs_differ_in_one_option():
 def test_analysis_endpoint():
     r = TestClient(app).get("/api/blocks/multiplier/analysis")
     assert r.status_code == 200 and r.json()["origin"] == "stored" and len(r.json()["data"]["delay"]) == 35
+
+
+def test_divider_headline_facts_match_its_analysis_report():
+    """divider/analysis/ANALYSIS_REPORT.md §1: restoring smallest (73-1,018 LEs), trimmed combinational
+    fastest, software 197-5,954 cycles (3.8-114x, 18-342x worst), measured = 62-70 % of STA over 8 probes."""
+    h = an.headline("divider")
+    assert h["smallest_design"] == "rest" and [h["smallest"][w]["le"] for w in (8, 16, 32, 64, 128)] == [73, 131, 260, 496, 1018]
+    assert h["fastest"]["design"] == "ct" and h["no_fit"] == []
+    sw = h["software"]
+    assert (round(sw["cycles_min"]), round(sw["cycles_max"]), sw["worst_cycles_max"]) == (197, 5954, 21628)
+    assert (sw["speedup_min"], round(sw["speedup_max"]), round(sw["speedup_worst_min"]), round(sw["speedup_worst_max"])) == (3.8, 114, 18, 342)
+    assert (sw["hw_cycles_min"], sw["hw_cycles_max"]) == (2, 378)
+    ap = h["sta_vs_measured"]["all_probes"]
+    assert (round(ap["min"]), round(ap["max"]), ap["n"]) == (62, 70, 8)
+    assert all(h["highest_throughput"][w]["design"] == "p1" for w in (8, 16, 32, 64))

@@ -3,8 +3,10 @@ import type { PerfView, SummaryRow } from '../../lib/analysis'
 import ChartCard from './ChartCard'
 import { full } from './theme'
 
-/** How many times faster than the compiler '*' on the Nios V, per design at one width: ranked bars, one hue. */
-export default function SpeedupBars({ rows, width, view, labels }: { rows: SummaryRow[]; width: number; view: PerfView; labels: Record<string, string> }) {
+/** How many times faster than the compiler ('*', or '/' '%') on the Nios V, per design at one width: ranked bars, one hue. */
+export default function SpeedupBars({ rows, width, view, labels, compiler = 'compiler *', unit = 'product' }: {
+  rows: SummaryRow[]; width: number; view: PerfView; labels: Record<string, string>; compiler?: string; unit?: string
+}) {
   const key = view === 'board' ? 'speedup_vs_c_board' : 'speedup_vs_c_time'
   const items = rows.filter((r) => r.width === width && r.kind !== 'sw' && r[key] != null)
     .map((r) => ({ r, v: r[key] as number })).sort((a, b) => b.v - a.v)
@@ -13,10 +15,10 @@ export default function SpeedupBars({ rows, width, view, labels }: { rows: Summa
   const pos = (v: number) => 0.8 * Math.log10(Math.max(1, v)) / Math.log10(max)   // leave room for the value label
   return (
     <ChartCard title={`Hardware vs software at ${width} bits`}
-      subtitle={view === 'board' ? 'speed-up over the compiler * on the Nios V/m, both at 50 MHz (cycles) · log scale'
-        : 'speed-up over the compiler * at each one’s own clock (hardware Fmax vs Nios 70.2 MHz) · log scale'}
+      subtitle={view === 'board' ? `speed-up over the ${compiler} on the Nios V/m, both at 50 MHz (cycles) · log scale`
+        : `speed-up over the ${compiler} at each one’s own clock (hardware Fmax vs Nios 70.2 MHz) · log scale`}
       table={{ columns: ['design', 'speed-up ×', 'source'], rows: items.map(({ r, v }) => [labels[r.design] ?? r.label, full(v, 1), r.board_source === 'formula' ? 'derived latency' : 'board']) }}
-      footnote={sw && <>Compiler * at {width} bits: {full(sw.board_latency_cycles, 1)} cycles on average (stored software baseline).</>}>
+      footnote={sw && <>{compiler[0].toUpperCase() + compiler.slice(1)} at {width} bits: {full(sw.board_latency_cycles, 1)} cycles per {unit} on average (stored software baseline).</>}>
       <ul className="space-y-1.5">
         {items.map(({ r, v }, i) => (
           <li key={r.design} className="grid grid-cols-[11rem_1fr] items-center gap-3 text-xs">

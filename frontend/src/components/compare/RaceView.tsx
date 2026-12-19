@@ -3,6 +3,7 @@ import { CheckCircle2, Clock, Loader2, RotateCcw, Trophy, XCircle } from 'lucide
 import { useMemo, useState } from 'react'
 import type { Job } from '../../lib/jobs'
 import type { BoardResult, NiosResult, SimResult } from '../../lib/live'
+import { blockOp } from '../../lib/blockOps'
 import type { RaceLane, RacePlan } from '../../lib/race'
 import CountUp from './CountUp'
 
@@ -64,7 +65,7 @@ function laneState(lane: RaceLane, ids: Record<string, string>, byId: Map<string
     if (boardBlocked || (combSimOnly && (st.sim?.result || (sj && sj.state !== 'queued' && sj.state !== 'running')))) {
       st.value = lane.stored.board_latency_cycles
       st.source = 'stored'
-      const how = lane.stored.board_source === 'formula' ? 'derived ⌈W/k⌉+1' : 'measured on the board'
+      const how = lane.stored.board_source === 'formula' ? 'derived from the latency formula' : 'measured on the board'
       st.note = combSimOnly
         ? `combinational: no clock in the RTL simulation · stored ${lane.width}×${lane.width} latency, ${how}`
         : `stored ${lane.width}×${lane.width} latency, ${how}`
@@ -96,12 +97,13 @@ export default function RaceView({ plan, ids, jobs }: { plan: RacePlan; ids: Rec
   const hwWinners = hwBest ? ranked.filter((s) => s.lane.kind !== 'sw' && s.value === hwBest.value) : []
   const swBest = ranked.find((s) => s.lane.kind === 'sw')
   const ticks = [1, 10, 100, 1000, 10000, 100000].filter((t) => t <= max)
+  const op = blockOp(plan.block)
 
   return (
     <div className="rounded-xl border border-ink-600 bg-ink-900/50 p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400">
         <span>
-          Latency of <span className="font-mono text-zinc-200">{plan.a} × {plan.b}</span> in clock cycles at {mhz} MHz
+          Latency of <span className="font-mono text-zinc-200">{plan.a} {plan.symbol ?? op.symbol} {plan.b}</span> in clock cycles at {mhz} MHz
           <span className="text-zinc-600"> · log scale · {plan.width}-bit {plan.signed ? 'signed' : 'unsigned'}</span>
         </span>
         <button onClick={() => setReplay((r) => r + 1)} disabled={!allDone}
@@ -174,7 +176,7 @@ export default function RaceView({ plan, ids, jobs }: { plan: RacePlan; ids: Rec
                     : s.source && <span className="rounded border border-lab-700/60 px-1 text-[9px] font-semibold text-lab-400">LIVE</span>}
                   <span className="truncate text-zinc-500">{s.note}</span>
                   {s.sim?.result && (
-                    <span className="shrink-0 text-mint-400" title={`Questa at ${s.lane.width}×${s.lane.width}: product correct${s.sim.result.latency_cycles != null ? `, ${s.sim.result.latency_cycles} cycles` : ''}`}>
+                    <span className="shrink-0 text-mint-400" title={`Questa at ${s.lane.width}×${s.lane.width}: ${op.result} correct${s.sim.result.latency_cycles != null ? `, ${s.sim.result.latency_cycles} cycles` : ''}`}>
                       sim ✓{s.sim.result.latency_cycles != null && s.source === 'live-board' && s.sim.result.latency_cycles !== s.value ? ` ${s.sim.result.latency_cycles} cyc` : ''}
                     </span>
                   )}
@@ -200,7 +202,7 @@ export default function RaceView({ plan, ids, jobs }: { plan: RacePlan; ids: Rec
         Bars: live latency on the board (hardware) or net cycles on the Nios V (software). The grey tick is the stored value at
         {' '}{plan.width} bits; a dashed bar is a design that cannot run live for these operands, shown with its stored value.
         Without the board, a combinational design has no clock in the RTL simulation: its lane shows the stored board latency
-        (STORED) and “sim ✓” confirms the simulated product. A sequential design measured on a wider board build needs more cycles than at {plan.width} bits: its
+        (STORED) and “sim ✓” confirms the simulated {op.result}. A sequential design measured on a wider board build needs more cycles than at {plan.width} bits: its
         {' '}{plan.width}×{plan.width} cycle count from the simulator is shown next to it (“sim ✓ N cyc”).
       </p>
     </div>

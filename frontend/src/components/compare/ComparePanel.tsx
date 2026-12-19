@@ -2,6 +2,7 @@ import { motion } from 'motion/react'
 import { Ban, Cpu, Flag, Loader2, MemoryStick, Waves } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { toErrorInfo, type ErrorInfo } from '../../lib/api'
+import { blockOp } from '../../lib/blockOps'
 import { useEnv } from '../../lib/env'
 import { isActive, useJobs } from '../../lib/jobs'
 import { useDesigns, usePlan } from '../../lib/live'
@@ -18,11 +19,12 @@ const TARGETS: { id: RaceTarget; label: string; icon: typeof Cpu; cap: 'board' |
 ]
 
 /** Compare: the same operands on several designs and targets at once, shown as a race. */
-export default function ComparePanel() {
-  const designs = useDesigns().filter((d) => d.kind !== 'sw')
-  const [a, setA] = useState('12345')
-  const [b, setB] = useState('-678')
-  const [picked, setPicked] = useState<Set<string> | null>(null)       // null = all hardware designs
+export default function ComparePanel({ block = 'multiplier' }: { block?: string }) {
+  const op = blockOp(block)
+  const designs = useDesigns(block).filter((d) => d.kind !== 'sw')
+  const [a, setA] = useState(op.defaults.a)
+  const [b, setB] = useState(op.defaults.b)
+  const [picked, setPicked] = useState<Set<string> | null>(op.raceDefault ? new Set(op.raceDefault) : null)   // null = all hardware designs
   const [targets, setTargets] = useState<Set<RaceTarget>>(new Set(['board', 'nios']))
   const [race, setRace] = useState<{ plan: RacePlan; ids: Record<string, string> } | null>(null)
   const [err, setErr] = useState<ErrorInfo | null>(null)
@@ -32,7 +34,7 @@ export default function ComparePanel() {
   const sel = picked ?? new Set(designs.map((d) => d.key))
   const ok = analyseOperand(a).ok && analyseOperand(b).ok
   const body = ok && (sel.size || targets.has('nios')) && targets.size
-    ? { a, b, designs: [...sel], targets: [...targets] } : null
+    ? { block, a, b, designs: [...sel], targets: [...targets] } : null
   const { plan, error, loading } = usePlan<RacePlan>('/api/live/race/plan', body)
   const raceJobs = useMemo(() => (race ? Object.values(race.ids).map((id) => jobs.find((j) => j.id === id)).filter(Boolean) : []), [race, jobs])
   const running = raceJobs.some((j) => j && isActive(j))
@@ -47,13 +49,14 @@ export default function ComparePanel() {
     const ids: Record<string, string> = {}
     setRace({ plan, ids: {} })
     const add = (key: string, id: string) => { ids[key] = id; setRace({ plan, ids: { ...ids } }) }
+    const kind = (t: RaceTarget) => plan.jobs?.[t] ?? `${t}.${op.verb}`
     try {
       for (const lane of plan.lanes) {                       // board lane: one design after the other
-        if (lane.targets.board?.ok) add(`${lane.design}:board`, (await submit('board.multiply', { design: lane.design, a, b, burst: false })).id)
+        if (lane.targets.board?.ok) add(`${lane.design}:board`, (await submit(kind('board'), { design: lane.design, a, b, burst: false })).id)
       }
-      if (plan.nios?.ok) add('nios', (await submit('nios.multiply', { a, b })).id)
+      if (plan.nios?.ok) add('nios', (await submit(kind('nios'), { a, b })).id)
       for (const lane of plan.lanes) {                       // simulator lane runs in parallel with the board
-        if (lane.targets.sim?.ok) add(`${lane.design}:sim`, (await submit('sim.multiply', { design: lane.design, a, b, trace: false })).id)
+        if (lane.targets.sim?.ok) add(`${lane.design}:sim`, (await submit(kind('sim'), { design: lane.design, a, b, trace: false })).id)
       }
     } catch (e) {
       setErr(toErrorInfo(e))
@@ -66,8 +69,8 @@ export default function ComparePanel() {
     <div className="space-y-4">
       <div className="rounded-xl border border-ink-600 bg-ink-800/40 p-5">
         <div className="grid gap-3 md:grid-cols-2">
-          <OperandInput label="A (decimal)" value={a} onChange={setA} />
-          <OperandInput label="B (decimal)" value={b} onChange={setB} />
+          <OperandInput label={`${op.names[0]} (decimal)`} value={a} onChange={setA} />
+          <OperandInput label={`${op.names[1]} (decimal)`} value={b} onChange={setB} />
         </div>
 
         <div className="mt-4">
@@ -75,8 +78,9 @@ export default function ComparePanel() {
             <span>Designs</span>
             <span className="flex gap-2">
               <button className="text-zinc-500 hover:text-lab-300" onClick={() => setPicked(null)}>all</button>
-              <button className="text-zinc-500 hover:text-lab-300" onClick={() => setPicked(new Set(designs.filter((d) => d.kind === 'comb').map((d) => d.key)))}>combinational</button>
-              <button className="text-zinc-500 hover:text-lab-300" onClick={() => setPicked(new Set(designs.filter((d) => d.kind === 'seq').map((d) => d.key)))}>sequential</button>
+              {Object.entries(op.kindLabel).map(([k, lbl]) => (
+                <button key={k} className="text-zinc-500 hover:text-lab-300" onClick={() => setPicked(new Set(designs.filter((d) => d.kind === k).map((d) => d.key)))}>{lbl}</button>
+              ))}
               <button className="text-zinc-500 hover:text-lab-300" onClick={() => setPicked(new Set())}>none</button>
             </span>
           </div>
@@ -98,6 +102,7 @@ export default function ComparePanel() {
             <div className="mb-2 text-xs text-zinc-400">Targets</div>
             <div className="flex flex-wrap gap-2">
               {TARGETS.map((t) => {
+                if (t.id === 'nios') t = { ...t, hint: `software: ${op.swRoutines}` }
                 const on = targets.has(t.id)
                 const cs = capState(t)
                 const Icon = t.icon

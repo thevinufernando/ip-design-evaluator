@@ -16,6 +16,7 @@ router = APIRouter(prefix="/api/live", tags=["live"])
 
 class PlanRequest(BaseModel):
     design: str
+    block: str = "multiplier"
     a: str | int
     b: str | int
     build: str | None = None
@@ -26,9 +27,9 @@ def _err(e: JobError) -> HTTPException:
 
 
 @router.get("/board/builds")
-def builds(design: str) -> dict:
+def builds(design: str, block: str = "multiplier") -> dict:
     try:
-        return {"origin": "stored", "design": design, "data": board.runnable_builds(design)}
+        return {"origin": "stored", "design": design, "block": block, "data": board.runnable_builds(design, block)}
     except JobError as e:
         raise _err(e) from e
 
@@ -48,12 +49,16 @@ def state() -> dict:
 
 class SimPlanRequest(BaseModel):
     design: str
+    block: str = "multiplier"
     a: str | int
     b: str | int
     wa: int | None = None
     wb: int | None = None
     a_signed: bool | None = None
     b_signed: bool | None = None
+    signed: bool | None = None           # divider: one SIGNED for both operands
+    wn: int | None = None
+    wd: int | None = None
     options: dict[str, int] | None = None
 
 
@@ -67,11 +72,11 @@ def sim_plan(req: SimPlanRequest) -> dict:
 
 
 @router.get("/sim/testbench")
-def sim_testbench(design: str) -> dict:
+def sim_testbench(design: str, block: str = "multiplier") -> dict:
     """The VeriLab testbench and the design-project RTL files a simulation of `design` uses."""
     try:
-        d = sim._design(design)
-        return {"design": design, "testbench": sim.testbench(d),
+        d = sim._design(design, block)
+        return {"design": design, "block": block, "testbench": sim.testbench(d, block),
                 "sources": [str(f.relative_to(sim.SOURCE_ROOT)).replace("\\", "/") for f in sim._sources(d)]}
     except JobError as e:
         raise _err(e) from e
@@ -80,6 +85,7 @@ def sim_testbench(design: str) -> dict:
 class NiosPlanRequest(BaseModel):
     a: str | int
     b: str | int
+    block: str = "multiplier"
     signed: bool | None = None
     width: int | None = None
     repeat: int | None = None
@@ -87,7 +93,7 @@ class NiosPlanRequest(BaseModel):
 
 @router.post("/nios/plan")
 def nios_plan(req: NiosPlanRequest) -> dict:
-    """Dry run of a Nios V software product: width, routines and their stored cycle counts."""
+    """Dry run of a Nios V software run: width, routines and their stored cycle counts."""
     try:
         return nios.plan(req.model_dump())
     except JobError as e:
@@ -95,17 +101,22 @@ def nios_plan(req: NiosPlanRequest) -> dict:
 
 
 @router.get("/nios/program")
-def nios_program() -> dict:
-    """Build status of VeriLab's Nios V program (built on first use, cached in runtime/nios/)."""
-    f = nios.NIOS_DIR / "build_info.json"
-    return {"built": f.exists(), **(json.loads(f.read_text()) if f.exists() else {}),
-            "routines": nios.ROUTINES, "source": str(nios.MAIN_C.name)}
+def nios_program(block: str = "multiplier") -> dict:
+    """Build status of VeriLab's Nios V program of a block (built on first use, cached in runtime/nios/<bench>/)."""
+    try:
+        f = nios._paths(block)["out"] / "build_info.json"
+        return {"built": f.exists(), **(json.loads(f.read_text()) if f.exists() else {}),
+                "routines": nios.routines(block), "source": str(nios.MAIN_C.name)}
+    except JobError as e:
+        raise _err(e) from e
 
 
 class DivideRequest(BaseModel):
     a: str | int
     b: str | int
     signed: bool | None = None
+    wn: int | None = None
+    wd: int | None = None
 
 
 class MatrixRequest(BaseModel):
@@ -118,7 +129,7 @@ class MatrixRequest(BaseModel):
 
 @router.post("/divider/check")
 def divider_check(req: DivideRequest) -> dict:
-    """Input check + Python reference quotient/remainder (the divider hardware is not built yet)."""
+    """Input check + Python reference quotient/remainder with the dividers' RISC-V rules."""
     try:
         return reference.divide(req.model_dump())
     except JobError as e:
@@ -135,6 +146,7 @@ def matrix_check(req: MatrixRequest) -> dict:
 
 
 class RaceRequest(BaseModel):
+    block: str = "multiplier"
     a: str | int
     b: str | int
     designs: list[str] = []

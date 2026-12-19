@@ -1,8 +1,9 @@
-"""Live multiplication on the DE0-Nano with an already-built bench bitstream.
+"""Live multiplication / division on the DE0-Nano with an already-built bench bitstream.
 
-plan()   : operands + design -> the smallest built .sof that holds them (or a JobError that says why not)
-runner   : check board -> program (skipped if already loaded) -> JTAG link -> identify DUT ->
-           single product (latency) -> optional burst of random vectors (II, throughput) -> verify
+plan()   : block + operands + design -> the smallest built .sof that holds them (or a JobError that says why not)
+runner   : check board -> program (skipped if already loaded) -> JTAG link -> identify DUT (block code, widths,
+           signedness) -> single operation (latency) -> optional burst of random vectors (II, throughput) -> verify
+The arithmetic of each block (golden result, result packing, random vectors) is in ops.py.
 The bench protocol is the one of the source's common/host/bench.py (registers in fpga.py).
 """
 from __future__ import annotations
@@ -15,15 +16,15 @@ from ..config import SOURCE_ROOT
 from ..data import source as src
 from ..jobs import JobContext, JobError, JobKind, manager
 from . import fpga as F
-from .numbers import OperandError, decode, encode, fits, fmt_bits, min_width, parse_int, value_range
+from .numbers import OperandError, encode, fits, fmt_bits, min_width, parse_int, value_range
+from .ops import op as block_op, special_case
 
-BLOCK = "multiplier"
 STEPS = ["check board", "program FPGA", "open JTAG link", "identify design", "compute", "measure throughput", "verify"]
 
 
 # --------------------------------------------------------------------------- planning
-def _design(key: str) -> dict:
-    for d in src.designs(BLOCK):
+def _design(key: str, block: str = "multiplier") -> dict:
+    for d in src.designs(block):
         if d["key"] == key:
             if not d.get("project"):
                 raise JobError("bad_design", f"'{d['label']}' is software: run it on the Nios V instead")
@@ -36,12 +37,12 @@ def _range_text(w: int, signed: bool) -> str:
     return f"{lo:,} … {hi:,}" if w <= 32 else (f"−2^{w - 1} … 2^{w - 1}−1" if signed else f"0 … 2^{w}−1")
 
 
-def runnable_builds(design: str) -> list[dict]:
-    """Board builds of a design that can run a live product (a .sof exists, not a delay-probe build)."""
-    _design(design)
-    stored = {r["name"]: r for r in src.board_results(BLOCK)}
+def runnable_builds(design: str, block: str = "multiplier") -> list[dict]:
+    """Board builds of a design that can run a live operation (a .sof exists, not a delay-probe build)."""
+    _design(design, block)
+    stored = {r["name"]: r for r in src.board_results(block)}
     out = []
-    for b in src.builds(BLOCK):
+    for b in src.builds(block):
         if b["design"] != design or not b["sof_available"] or b["probe"] or not b.get("wa"):
             continue
         r = stored.get(b["name"])
@@ -62,19 +63,24 @@ def _sort_key(b: dict, a: int, bv: int) -> tuple:
 
 
 def plan(params: dict) -> dict:
+    block = str(params.get("block") or "multiplier")
+    o = block_op(block)
     design = str(params.get("design") or "")
-    d = _design(design)
+    d = _design(design, block)
+    na, nb = o.names
     try:
-        a = parse_int(params.get("a"), "A")
-        b = parse_int(params.get("b"), "B")
+        a = parse_int(params.get("a"), na)
+        b = parse_int(params.get("b"), nb)
     except OperandError as e:
         raise JobError(e.code, str(e)) from e
-    need = {"A": (min_width(a, a < 0), a < 0), "B": (min_width(b, b < 0), b < 0)}
+    # the divider has one SIGNED for both operands: a negative operand makes both signed
+    neg_a, neg_b = (a < 0 or b < 0, a < 0 or b < 0) if o.shared_sign else (a < 0, b < 0)
+    need = {na: (min_width(a, neg_a), neg_a), nb: (min_width(b, neg_b), neg_b)}
     for name, (w, _) in need.items():
         if w > 128:
-            raise JobError("too_large", f"Operand {name} needs {w} bits; the largest multiplier is 128 bits",
+            raise JobError("too_large", f"{name} needs {w} bits; the largest {block} is 128 bits",
                            "Use operands within ±2^127 (signed) or below 2^128 (unsigned)")
-    builds = runnable_builds(design)
+    builds = runnable_builds(design, block)
     if not builds:
         raise JobError("no_build", f"No board bitstream of {d['label']} is available",
                        "Build one in the design project (common/scripts/build_board.py)")
@@ -83,42 +89,45 @@ def plan(params: dict) -> dict:
         builds = [x for x in builds if x["name"] == wanted]
         if not builds:
             raise JobError("no_build", f"Build '{wanted}' is not available for {d['label']}")
-    ok = [x for x in builds if fits(a, x["wa"], x["a_signed"]) and fits(b, x["wb"], x["b_signed"])]
+    ok = [x for x in builds if fits(a, x["wa"], x["a_signed"]) and fits(b, x["wb"], x["b_signed"])
+          and (not o.shared_sign or not (a < 0 or b < 0) or (x["a_signed"] and x["b_signed"]))]
     if not ok:
         biggest = max(builds, key=lambda x: (x["wa"] * x["wb"], x["a_signed"] + x["b_signed"]))
         bits = lambda n: f"{n} bit{'s' if n != 1 else ''}"  # noqa: E731
         sign_note = ""
         if (a < 0 or b < 0) and not any((x["a_signed"] or a >= 0) and (x["b_signed"] or b >= 0) for x in builds):
             sign_note = "No built configuration has the signed operand(s) your input needs. "
-        msg = (f"{d['label']}: no built board configuration holds A = {a:,} ({bits(need['A'][0])}"
-               f"{', signed' if a < 0 else ''}) and B = {b:,} ({bits(need['B'][0])}{', signed' if b < 0 else ''})")
-        hint = (sign_note + f"Largest build: {biggest['name']} (A: {biggest['range_a']}, B: {biggest['range_b']}). "
+        msg = (f"{d['label']}: no built board configuration holds {na} = {a:,} ({bits(need[na][0])}"
+               f"{', signed' if need[na][1] else ''}) and {nb} = {b:,} ({bits(need[nb][0])}{', signed' if need[nb][1] else ''})")
+        hint = (sign_note + f"Largest build: {biggest['name']} ({na}: {biggest['range_a']}, {nb}: {biggest['range_b']}). "
                 "Pick smaller operands or another design.")
-        fit_note = _fit_note(design, max(need["A"][0], need["B"][0]))
+        fit_note = _fit_note(design, max(need[na][0], need[nb][0]), block)
         if fit_note:
             hint = fit_note + " " + hint
         raise JobError("no_build", msg, hint, data={"builds": [x["name"] for x in builds]})
     best = min(ok, key=lambda x: _sort_key(x, a, b))
     wa, wb, sa, sb = best["wa"], best["wb"], best["a_signed"], best["b_signed"]
     ea, eb = encode(a, wa), encode(b, wb)
-    prod = a * b
+    exp = o.describe(o.golden(ea, eb, wa, wb, sa, sb), wa, wb, sa, sb)
     return {
+        "block": block, "symbol": o.symbol,
         "design": design, "label": d["label"], "kind": d["kind"], "color": d.get("color"),
         "a": str(a), "b": str(b), "build": best, "alternatives": [x["name"] for x in ok if x is not best],
         "operands": {"a": {"value": str(a), "signed": sa, **fmt_bits(ea, wa)},
                      "b": {"value": str(b), "signed": sb, **fmt_bits(eb, wb)}},
-        "expected": {"value": str(prod), "signed": sa or sb, **fmt_bits(encode(prod, wa + wb), wa + wb)},
+        "expected": {**exp, **(exp.get("product") or {})},
+        "special": special_case(block, a, b, wa, sa),
         "burst": bool(params.get("burst", True)),
         "force_program": bool(params.get("force_program", False)),
         "seed": int(params.get("seed") or time.time_ns() % 2**31),
     }
 
 
-def _fit_note(design: str, width: int) -> str:
+def _fit_note(design: str, width: int, block: str = "multiplier") -> str:
     """Data-driven note on the needed width: does not fit the device (fit = 0) or was never compiled."""
     try:
-        rows = [r for r in src.summary(BLOCK) if r["design"] == design]
-        widths = src.block_def(BLOCK)["widths"]
+        rows = [r for r in src.summary(block) if r["design"] == design]
+        widths = src.block_def(block)["widths"]
     except Exception:  # noqa: BLE001
         return ""
     w = min((x for x in widths if x >= width), default=None)
@@ -151,7 +160,7 @@ def _dut_info(link: F.JtagLink) -> dict:
             "opw_words": (caps >> 8) & 0xFF, "version": caps & 0xFF}
 
 
-def _identify(link: F.JtagLink, b: dict) -> dict:
+def _identify(link: F.JtagLink, b: dict, block: str = "multiplier") -> dict:
     if link.bridge_id() != F.BRIDGE_MAGIC:
         raise F.FpgaError("wrong_design", "The FPGA does not contain the VeriLab/bench JTAG bridge")
     if link.read(F.A_ID) != F.BENCH_MAGIC:
@@ -159,6 +168,9 @@ def _identify(link: F.JtagLink, b: dict) -> dict:
     dut = _dut_info(link)
     if dut["version"] < F.MIN_BENCH_VERSION:
         raise F.FpgaError("wrong_design", f"bench version {dut['version']} is too old")
+    code = src.block_def(block).get("dut_code")
+    if code is not None and dut["code"] != code:
+        raise F.FpgaError("wrong_design", f"The FPGA holds a {dut['block']} bench, expected a {block}")
     if (dut["wa"], dut["wb"], dut["a_signed"], dut["b_signed"]) != (b["wa"], b["wb"], b["a_signed"], b["b_signed"]):
         raise F.FpgaError("wrong_design", f"The FPGA holds a {dut['wa']}×{dut['wb']} design, expected {b['name']}")
     link.write(F.A_SCRATCH, 0xA5A55A5A)
@@ -211,10 +223,6 @@ def _burst(link: F.JtagLink, ctx: JobContext, dut: dict, pairs: list[tuple[int, 
     return {"n": n, "status": st, "burst_cycles": burst_cyc, "first_latency": first_lat, "stall_cycles": stall}, res
 
 
-def _golden(ea: int, eb: int, wa: int, wb: int, sa: bool, sb: bool) -> int:
-    return encode(decode(ea, wa, sa) * decode(eb, wb, sb), wa + wb)
-
-
 def _board_ready(ctx: JobContext) -> None:
     c = envcheck.board_check_now()
     ctx.log(f"board: {c.state} - {c.detail}")
@@ -226,6 +234,8 @@ def _board_ready(ctx: JobContext) -> None:
 
 
 def run_board(ctx: JobContext, p: dict) -> dict:
+    block = p.get("block") or "multiplier"
+    o = block_op(block)
     b = p["build"]
     sof = (SOURCE_ROOT / b["sof"]).resolve()
     st = F.board_state
@@ -275,7 +285,7 @@ def run_board(ctx: JobContext, p: dict) -> dict:
 
         ctx.step("identify design", "reading the DUT description from the FPGA")
         try:
-            dut = _identify(link, b)
+            dut = _identify(link, b, block)
             break
         except F.FpgaError as e:
             st.forget()
@@ -288,20 +298,19 @@ def run_board(ctx: JobContext, p: dict) -> dict:
             f"{'s' if dut['b_signed'] else 'u'} variant 0x{dut['variant']:02x} param {dut['param']} "
             f"clk {dut['clk_hz'] / 1e6:g} MHz")
     wa, wb, sa, sb = b["wa"], b["wb"], b["a_signed"], b["b_signed"]
-    wp = wa + wb
     period_ns = 1e9 / dut["clk_hz"] if dut["clk_hz"] else None
 
     try:
         link.write(F.A_CTRL, F.CTRL_CLEAR | F.CTRL_DUT_RESET)
-        ctx.step("compute", f"{p['a']} × {p['b']}")
+        ctx.step("compute", f"{p['a']} {o.symbol} {p['b']}")
         ea, eb = encode(int(p["a"]), wa), encode(int(p["b"]), wb)
         t0 = time.time()
         res, lat, status = _single(link, ctx, dut, ea, eb)
         timing["compute_s"] = round(time.time() - t0, 3)
-        exp = _golden(ea, eb, wa, wb, sa, sb)
+        exp = o.golden(ea, eb, wa, wb, sa, sb)
         flags = {"done": bool(status & F.ST_DONE), "timeout": bool(status & F.ST_TIMEOUT),
                  "spurious": bool(status & F.ST_SPURIOUS)}
-        ctx.log(f"product = 0x{res:x} (expected 0x{exp:x}), latency {lat} cycles, status 0x{status:x}")
+        ctx.log(f"result = 0x{res:x} (expected 0x{exp:x}), latency {lat} cycles, status 0x{status:x}")
         ctx.progress(0.65)
 
         burst = None
@@ -311,12 +320,12 @@ def run_board(ctx: JobContext, p: dict) -> dict:
             ctx.step("measure throughput", "back-to-back burst from the on-chip vector RAM")
             rng = random.Random(p["seed"])
             depth = 1 << dut["vec_aw"]
-            pairs = [(ea, eb)] + [(rng.getrandbits(wa), rng.getrandbits(wb)) for _ in range(depth - 1)]
+            pairs = [(ea, eb)] + [o.rand_pair(rng, wa, wb, sa, sb) for _ in range(depth - 1)]
             t0 = time.time()
             bst, results = _burst(link, ctx, dut, pairs)
             timing["burst_s"] = round(time.time() - t0, 2)
-            errs = [f"[{i}] a=0x{x:x} b=0x{y:x} got 0x{r:x} expected 0x{_golden(x, y, wa, wb, sa, sb):x}"
-                    for i, ((x, y), r) in enumerate(zip(pairs, results)) if r != _golden(x, y, wa, wb, sa, sb)]
+            errs = [f"[{i}] a=0x{x:x} b=0x{y:x} got 0x{r:x} expected 0x{o.golden(x, y, wa, wb, sa, sb):x}"
+                    for i, ((x, y), r) in enumerate(zip(pairs, results)) if r != o.golden(x, y, wa, wb, sa, sb)]
             n = bst["n"]
             ii = (bst["burst_cycles"] - bst["first_latency"] - 1) / (n - 1) if n > 1 else None
             burst = {**bst, "ii_cycles": ii, "checked": n, "errors": len(errs), "error_samples": errs[:5],
@@ -328,10 +337,10 @@ def run_board(ctx: JobContext, p: dict) -> dict:
         st.forget()
         raise JobError(e.code, e.message, e.hint) from e
 
-    ctx.step("verify", "comparing with Python's exact integer product")
+    ctx.step("verify", "comparing with Python's exact integer " + ("quotient and remainder" if block == "divider" else "product"))
     stored = b.get("stored")
     agrees = None
-    if stored and stored.get("latency_cycles") is not None:
+    if stored and stored.get("latency_cycles") is not None and p["kind"] != "mdiv":   # mdiv latency depends on the data
         agrees = lat == stored["latency_cycles"] and (
             burst is None or burst["ii_cycles"] is None or stored.get("ii_cycles") is None
             or abs(burst["ii_cycles"] - float(stored["ii_cycles"])) < 1e-9)
@@ -339,9 +348,9 @@ def run_board(ctx: JobContext, p: dict) -> dict:
     return {
         "design": p["design"], "label": p["label"], "kind": p["kind"], "color": p["color"],
         "target": "board", "build": {k: b[k] for k in ("name", "project", "wa", "wb", "a_signed", "b_signed", "suffix")},
-        "operands": p["operands"],
-        "product": {"value": str(decode(res, wp, sa or sb)), "signed": sa or sb, **fmt_bits(res, wp)},
-        "expected": {"value": str(decode(exp, wp, sa or sb)), **fmt_bits(exp, wp)},
+        "block": block, "symbol": o.symbol, "operands": p["operands"], "special": p.get("special"),
+        **o.describe(res, wa, wb, sa, sb),
+        "expected": p["expected"],
         "match": match, "status_flags": flags,
         "latency_cycles": lat, "latency_ns": lat * period_ns if period_ns else None,
         "clk_mhz": dut["clk_hz"] / 1e6, "burst": burst,
@@ -355,8 +364,14 @@ def _validate(params: dict) -> dict:
 
 
 manager.register(JobKind(
-    kind="board.multiply", lane="board", runner=run_board, validate=_validate, timeout_s=240, steps=STEPS,
+    kind="board.multiply", lane="board", runner=run_board, validate=lambda q: _validate({**q, "block": "multiplier"}),
+    timeout_s=240, steps=STEPS,
     title=lambda p: f"{p['label']} · {p['a']} × {p['b']} · board ({p['build']['name']})",
+))
+manager.register(JobKind(
+    kind="board.divide", lane="board", runner=run_board, validate=lambda q: _validate({**q, "block": "divider"}),
+    timeout_s=240, steps=STEPS,
+    title=lambda p: f"{p['label']} · {p['a']} ÷ {p['b']} · board ({p['build']['name']})",
 ))
 
 __all__ = ["plan", "runnable_builds", "run_board"]

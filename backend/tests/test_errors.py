@@ -58,12 +58,21 @@ def test_divider_truncates_toward_zero(a, b, q, r):
     assert (d["quotient"]["value"], d["remainder"]["value"]) == (str(q), str(r))
 
 
-def test_divider_errors_and_overflow_width():
+def test_divider_riscv_special_cases():
+    """The dividers' RISC-V rules: b = 0 -> q = all ones, r = dividend; MIN / -1 -> q = MIN, r = 0."""
+    d = reference.divide({"a": "5", "b": "0"})
+    assert (d["quotient"]["value"], d["remainder"]["value"]) == ("255", "5") and d["special"]
+    d = reference.divide({"a": "-5", "b": "0"})
+    assert (d["quotient"]["value"], d["remainder"]["value"]) == ("-1", "-5")
+    d = reference.divide({"a": "-128", "b": "-1"})             # 8-bit signed: wraps to MIN
+    assert (d["quotient"]["value"], d["remainder"]["value"], d["wn"]) == ("-128", "0", 8) and "MIN" in d["special"]
+    d = reference.divide({"a": "-128", "b": "-1", "wn": 16})  # 16-bit dividend: no overflow
+    assert d["quotient"]["value"] == "128"
+    d = reference.divide({"a": "100000", "b": "7"})           # mixed widths: 32 / 8
+    assert (d["wn"], d["wd"], d["quotient"]["value"], d["remainder"]["value"]) == (32, 8, "14285", "5")
     with pytest.raises(JobError) as e:
-        reference.divide({"a": "5", "b": "0"})
-    assert e.value.code == "divide_by_zero"
-    d = reference.divide({"a": "-128", "b": "-1"})            # 128 does not fit 8-bit signed
-    assert d["quotient"]["value"] == "128" and d["width"] == 16
+        reference.divide({"a": str(2 ** 128), "b": "1"})
+    assert e.value.code == "too_large"
 
 
 def test_matrix_product_and_cell_errors():
@@ -76,5 +85,5 @@ def test_matrix_product_and_cell_errors():
     assert e.value.code == "bad_matrix" and [(c["row"], c["col"]) for c in e.value.data["cells"]] == [(0, 1), (1, 1)]
     with pytest.raises(JobError):
         reference.matrix({"size": 4, "a": [], "b": []})
-    r = client.post("/api/live/divider/check", json={"a": "1", "b": "0"})
-    assert r.status_code == 422 and r.json()["detail"]["code"] == "divide_by_zero"
+    r = client.post("/api/live/divider/check", json={"a": "x", "b": "0"})
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "bad_input"

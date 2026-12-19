@@ -13,10 +13,10 @@ interface Pt { design: string; label: string; color: string; le: number; lat: nu
 export default function ParetoChart({ rows, width, view, labels }: { rows: SummaryRow[]; width: number; view: PerfView; labels: Record<string, string> }) {
   const lat = (r: SummaryRow) => (view === 'board' ? r.board_latency_cycles : r.latency_ns)
   const pts: Pt[] = rows
-    .filter((r) => r.width === width && r.kind !== 'sw' && r.fit === 1 && r.le && lat(r))
+    .filter((r) => r.width === width && r.kind !== 'sw' && r.fit !== 0 && r.le && lat(r))
     .map((r) => ({
       design: r.design, label: labels[r.design] ?? r.label, color: r.color, le: r.le!, lat: lat(r)!, fmax: r.fmax_mhz, front: false, place: 0,
-      note: view === 'board' && r.board_source === 'formula' ? 'derived ⌈W/k⌉+1' : null,
+      note: view === 'board' && r.board_source === 'formula' ? 'derived latency' : null,
     }))
   const sorted = [...pts].sort((a, b) => a.le - b.le || a.lat - b.lat)
   let best = Infinity
@@ -31,7 +31,8 @@ export default function ParetoChart({ rows, width, view, labels }: { rows: Summa
   const py = (v: number) => PH - (Math.log10(v / ys.domain[0]) / Math.log10(ys.domain[1] / ys.domain[0])) * PH
   const boxes: { x0: number; y0: number; x1: number; y1: number }[] = []
   const overlaps = (b: { x0: number; y0: number; x1: number; y1: number }) =>
-    boxes.some((o) => b.x0 < o.x1 && o.x0 < b.x1 && b.y0 < o.y1 && o.y0 < b.y1)
+    b.x0 < -2 || b.x1 > PW + 20 || b.y0 < 0 || b.y1 > PH          // keep labels inside the plot
+    || boxes.some((o) => b.x0 < o.x1 && o.x0 < b.x1 && b.y0 < o.y1 && o.y0 < b.y1)
       || pts.some((q) => { const qx = px(q.le), qy = py(q.lat); return qx > b.x0 - 4 && qx < b.x1 + 4 && qy > b.y0 - 4 && qy < b.y1 + 4 })
   // clusters of >= 3 nearly coincident points: one stacked label column beside the group, with leader lines
   const done = new Set<Pt>()
@@ -67,7 +68,7 @@ export default function ParetoChart({ rows, width, view, labels }: { rows: Summa
         columns: ['design', 'LEs', `latency (${view === 'board' ? 'cycles' : 'ns'})`, 'Fmax (MHz)', 'on the front'],
         rows: sorted.map((p) => [p.label, full(p.le), `${full(p.lat)}${p.note ? ' *' : ''}`, full(p.fmax), p.front ? 'yes' : 'no']),
       }}
-      footnote={<>Front: no other design at {width} bits is both smaller and faster. {view === 'board' && pts.some((p) => p.note) && 'Hollow-ring points marked * use the derived ⌈W/k⌉+1 latency (not run on the board at this width).'}</>}>
+      footnote={<>Front: no other design at {width} bits is both smaller and faster. {view === 'board' && pts.some((p) => p.note) && 'Hollow-ring points marked * use the latency formula of the design (not run on the board at this width).'}</>}>
       <div className="h-80">
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart margin={{ top: 12, right: 24, bottom: 8, left: 4 }}>

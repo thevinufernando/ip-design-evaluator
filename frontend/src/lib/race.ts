@@ -6,19 +6,20 @@ export type RaceTarget = 'board' | 'sim' | 'nios'
 export interface RaceStored {
   board_latency_cycles: number | null; board_ii_cycles: number | null; board_source: 'board' | 'formula' | null
   meets_50mhz: number | null; fit: number | null; le: number | null; fmax_mhz: number | null
-  latency_ns: number | null; throughput_mops: number | null
+  latency_ns: number | null; throughput_mops: number | null; throughput_mdivs?: number | null
 }
 
 export interface RaceTargetPlan { ok: boolean; plan?: (BoardPlan & Record<string, unknown>) | null; error?: ErrorInfo }
 
 export interface RaceLane {
-  design: string; label: string; kind: 'comb' | 'seq' | 'sw'; color: string; width: number
+  design: string; label: string; kind: 'comb' | 'seq' | 'pipe' | 'mdiv' | 'sw'; color: string; width: number
   routine?: string
   stored: RaceStored | null
   targets: Partial<Record<RaceTarget, RaceTargetPlan>>
 }
 
 export interface RacePlan {
+  block?: string; symbol?: string; jobs?: Record<RaceTarget, string>
   a: string; b: string; width: number; signed: boolean; targets: RaceTarget[]
   lanes: RaceLane[]; nios: RaceTargetPlan | null; clock_mhz: number
 }

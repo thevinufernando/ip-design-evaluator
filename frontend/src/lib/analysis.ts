@@ -1,12 +1,19 @@
 /** Stored analysis data (summary.csv rows and the derived facts of /api/blocks/{b}/analysis). */
 export interface SummaryRow {
-  design: string; label: string; kind: 'comb' | 'seq' | 'sw'; width: number; fit: number | null
+  design: string; label: string; kind: 'comb' | 'seq' | 'pipe' | 'mdiv' | 'sw'; width: number; fit?: number | null
   le: number | null; le_pct: number | null; registers: number | null; fmax_mhz: number | null; logic_levels: number | null
   board_latency_cycles: number | null; board_ii_cycles: number | null; board_source: 'board' | 'formula' | null
   board_mops: number | null; meets_50mhz: number | null; measured_window_ns: number | null; sta_window_ns: number | null
   latency_ns: number | null; throughput_mops: number | null; area_time_le_ns: number | null; mops_per_kle: number | null
   speedup_vs_c_board: number | null; speedup_vs_c_time: number | null; color: string
+  // divider columns (summary.csv of divider/analysis)
+  board_mdivs?: number | null; throughput_mdivs?: number | null; mdivs_per_kle?: number | null
+  speedup_vs_c_worst_board?: number | null; sw_worst_cycles?: number | null
+  [k: string]: unknown
 }
+
+/** Per-block column names and words (registry blocks[].metrics). */
+export interface Metrics { board_throughput: string; throughput: string; per_kle: string; op: string; ops: string; symbol: string; outputs: string[] }
 
 export interface OptionPoint { le: number | null; fmax_mhz: number | null; levels: number | null; fit: boolean; config: string }
 export interface OptionPair {
@@ -29,12 +36,15 @@ export interface Headline {
   smallest_design: string | null
   no_fit: { design: string; label: string; width: number; le: number }[]
   dominated: { design: string; by: string; label: string; by_label: string; widths: number[] }[]
-  software: { label: string; cycles_min: number; cycles_max: number; speedup_min: number; speedup_max: number } | null
+  software: { label: string; cycles_min: number; cycles_max: number; speedup_min: number; speedup_max: number
+    worst_cycles_max?: number | null; speedup_worst_min?: number | null; speedup_worst_max?: number | null; scope?: string } | null
+  op?: string; ops?: string
   sta_vs_measured: { square_unsigned: { min: number; max: number; n: number } | null; all_probes: { min: number; max: number; n: number } | null }
 }
 
 export interface Analysis {
   headline: Headline; options: OptionGroup[]; delay: DelayRow[]
+  metrics?: Metrics | null; default_shown?: string[] | null
   nios: { le?: number; registers?: number; m9k?: number; fmax_mhz?: number } | null
 }
 

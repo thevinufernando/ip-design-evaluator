@@ -114,9 +114,16 @@ def parse_board_name(block: str, project: str, name: str) -> dict:
     m = BOARD_NAME.match(name)
     if not m:
         return {"design": None}
-    prefixes = project_def(block, project).get("board_prefixes", {})
+    proj = project_def(block, project)
     prefix = m["prefix"]
-    design = prefixes.get(prefix)
+    design = proj.get("board_prefixes", {}).get(prefix)
+    # rule list (divider): {prefix, design} or {prefix, suffix, design}; a suffix rule wins over a plain one
+    for rule in sorted(proj.get("board_names", []), key=lambda r: "suffix" not in r):
+        if rule["prefix"] == prefix and rule.get("suffix") in (None, m["suffix"]):
+            if "suffix" in rule and rule["suffix"] != m["suffix"]:
+                continue
+            design = rule["design"]
+            break
     return {"design": design, "prefix": prefix, "probe": prefix.startswith("probe"),
             "wa": int(m["wa"]), "wb": int(m["wb"]), "signs": m["signs"],
             "a_signed": m["signs"][0] == "s", "b_signed": m["signs"][1] == "s", "suffix": m["suffix"]}
@@ -355,10 +362,11 @@ def verification(block: str) -> dict:
         "delay_probes": len(delay),
         "delay_fail": sum(r.get("status") != "PASS" for r in delay),
     }
-    if block == "multiplier":
-        sw = software_baseline()
+    if block_def(block).get("software_results"):
+        sw = software_baseline(block)
         totals["sw_vectors"] = sum(r.get("vectors") or 0 for r in sw)
         totals["sw_errors"] = sum(r.get("errors") or 0 for r in sw)
+        totals["sw_routines"] = len(sw)
     return {"totals": totals, "per_project": per_project}
 
 
@@ -367,17 +375,25 @@ def _sw() -> dict:
     return registry()["software"]
 
 
-def software_baseline() -> list[dict]:
-    return read_csv(resolve(f"{_sw()['results']}/sw_baseline.csv"))
+def _sw_file(block: str, kind: str) -> Path:
+    """Software result file of a block: kind = baseline | raw | vs_hw (registry blocks[].software_results)."""
+    files = block_def(block).get("software_results")
+    if not files:
+        raise NotFound(f"block '{block}' has no software baseline")
+    return resolve(f"{_sw()['results']}/{files[kind]}")
 
 
-def software_raw(name: str | None = None) -> list[dict]:
-    rows = read_csv(resolve(f"{_sw()['results']}/sw_raw.csv"))
+def software_baseline(block: str = "multiplier") -> list[dict]:
+    return read_csv(_sw_file(block, "baseline"))
+
+
+def software_raw(name: str | None = None, block: str = "multiplier") -> list[dict]:
+    rows = read_csv(_sw_file(block, "raw"))
     return [r for r in rows if name is None or r["name"] == name]
 
 
-def software_vs_hw() -> list[dict]:
-    return read_csv(resolve(f"{_sw()['results']}/sw_vs_hw.csv"))
+def software_vs_hw(block: str = "multiplier") -> list[dict]:
+    return read_csv(_sw_file(block, "vs_hw"))
 
 
 def _num(s: str) -> float:
@@ -433,7 +449,7 @@ def report(report_id: str) -> dict:
 def figures(block: str) -> list[dict]:
     out = []
     folders = [block_def(block)["figures"]] + [f"{p['folder']}/report/figures" for p in block_def(block)["projects"]]
-    if block == "multiplier":
+    if block_def(block).get("software_results"):
         folders.append(f"{_sw()['folder']}/report/figures")
     for folder in folders:
         d = resolve(folder)

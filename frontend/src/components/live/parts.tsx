@@ -1,4 +1,6 @@
-import { groupDigits, type Bits } from '../../lib/live'
+import { Info } from 'lucide-react'
+import { resultRows, type BlockOp } from '../../lib/blockOps'
+import { groupDigits, type Bits, type Outputs } from '../../lib/live'
 
 export type Radix = 'dec' | 'hex' | 'bin'
 
@@ -28,20 +30,31 @@ export function Tile({ icon, label, value, sub }: { icon: React.ReactNode; label
   )
 }
 
-/** Operands, the product and its bit width, in the chosen radix. */
-export function OperandBlock({ a, b, product, radix, source }: { a: Bits; b: Bits; product: Bits; radix: Radix; source: string }) {
+/** Operands and the result (product, or quotient + remainder) with bit widths, in the chosen radix. */
+export function OperandBlock({ a, b, result, op, radix, source, special }: {
+  a: Bits; b: Bits; result: Outputs; op: BlockOp; radix: Radix; source: string; special?: string | null
+}) {
+  const rows = resultRows(result, op)
+  const [na, nb] = op.short
+  const w = op.id === 'divider' ? 'w-28' : 'w-20'
   return (
     <div className="mt-4 grid gap-1 text-sm">
-      <div className="flex gap-3"><span className="w-20 shrink-0 text-zinc-500">A</span><Num bits={a} radix={radix} /></div>
-      <div className="flex gap-3"><span className="w-20 shrink-0 text-zinc-500">B</span><Num bits={b} radix={radix} /></div>
+      <div className="flex gap-3"><span className={`${w} shrink-0 text-zinc-500`}>{op.id === 'divider' ? `${op.names[0]} ${na}` : na}</span><Num bits={a} radix={radix} /></div>
+      <div className="flex gap-3"><span className={`${w} shrink-0 text-zinc-500`}>{op.id === 'divider' ? `${op.names[1]} ${nb}` : nb}</span><Num bits={b} radix={radix} /></div>
       <div className="my-1 h-px bg-ink-600" />
-      <div className="flex items-start gap-3">
-        <span className="w-20 shrink-0 pt-1 text-zinc-500">A × B</span>
-        <span className="animate-[reveal_0.5s_ease-out] text-2xl text-lab-300"><Num bits={product} radix={radix} /></span>
-      </div>
+      {rows.map((r, i) => (
+        <div key={r.label} className="flex items-start gap-3">
+          <span className={`${w} shrink-0 pt-1 text-zinc-500`}>{r.label}</span>
+          <span className={`animate-[reveal_0.5s_ease-out] ${i === 0 ? 'text-2xl' : 'text-xl'} text-lab-300`}><Num bits={r.bits} radix={radix} /></span>
+        </div>
+      ))}
       <div className="flex gap-3 text-xs text-zinc-500">
-        <span className="w-20 shrink-0">bits</span><span>{product.width}-bit product {source}</span>
+        <span className={`${w} shrink-0`}>bits</span>
+        <span>{rows.map((r) => `${r.bits.width}-bit ${r.label.split(' ')[0] === 'q' ? 'quotient' : r.label.split(' ')[0] === 'r' ? 'remainder' : 'product'}`).join(' + ')} {source}</span>
       </div>
+      {special && (
+        <div className="mt-1 flex items-center gap-1.5 text-xs text-warn-400"><Info className="size-3.5" /> {special}</div>
+      )}
     </div>
   )
 }

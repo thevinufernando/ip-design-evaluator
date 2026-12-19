@@ -1,6 +1,7 @@
 import { motion } from 'motion/react'
 import { useMemo, useState } from 'react'
 import type { Analysis, PerfView, SummaryRow } from '../../lib/analysis'
+import { blockOp } from '../../lib/blockOps'
 import type { Block } from '../../lib/blocks'
 import type { Design } from '../../lib/live'
 import { useStored } from '../../lib/useStored'
@@ -13,7 +14,7 @@ import ParetoChart from './ParetoChart'
 import SpeedupBars from './SpeedupBars'
 import WidthChart, { type MetricSpec, type Series } from './WidthChart'
 
-/** The five representative designs of the design project's figures + the compiler '*' (primary software reference). */
+/** Multiplier fallback; each block's representative designs come from the registry (default_shown). */
 const DEFAULT_SHOWN = ['v2', 'r8', 'sa', 'arr', 'dad', 'c_sw']
 
 function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string }) {
@@ -40,22 +41,30 @@ export default function AnalysisSection({ block }: { block: Block }) {
   const des = useStored<Design[]>(active ? `/api/blocks/${block.id}/designs` : null)
   const [view, setView] = useState<PerfView>('board')
   const [width, setWidth] = useState(32)
-  const [shown, setShown] = useState<Set<string>>(new Set(DEFAULT_SHOWN))
+  const [picked, setShown] = useState<Set<string> | null>(null)          // null = the block's default set
+  const defaults = an.res?.data.default_shown ?? DEFAULT_SHOWN
+  const shown = picked ?? new Set(defaults)
+  const op = blockOp(block.id)
+  const met = an.res?.data.metrics
+  const num = (r: SummaryRow, k: string | undefined) => (k && typeof r[k] === 'number' ? (r[k] as number) : null)
 
   const rows = useMemo(() => sum.res?.data ?? [], [sum.res])
   const designs = des.res?.data ?? []
   const widths = useMemo(() => [...new Set(rows.map((r) => r.width))].sort((a, b) => a - b), [rows])
   const colors = Object.fromEntries(designs.map((d) => [d.key, d.color]))
   const labels = Object.fromEntries(designs.map((d) => [d.key, d.label]))
+  // coloured series in palette-slot order (the order validated on the dark surface), then the neutral ones
   const series: Series[] = designs.filter((d) => shown.has(d.key))
-    .map((d) => ({ key: d.key, label: d.label, color: d.color, dashed: d.key === 'sa_sw' }))
+    .sort((x, y) => (x.slot ?? 99) - (y.slot ?? 99))
+    .map((d) => ({ key: d.key, label: d.label, color: d.color, dashed: d.key === op.hand }))
   const h = an.res?.data.headline
 
   if (!active) return <BlockStatusPanel block={block} />
   if (sum.error || an.error) return <ErrorCard error={sum.error ?? an.error} />
   if (!rows.length || !h) return <div className="h-96 animate-pulse rounded-xl bg-ink-800/40" />
 
-  const derived = (r: SummaryRow) => (view === 'board' && r.board_source === 'formula' ? 'derived ⌈W/k⌉+1, not run on the board' : null)
+  const derived = (r: SummaryRow) => (view === 'board' && r.board_source === 'formula' ? 'derived from the latency formula, not run on the board' : null)
+  const ops = met?.ops ?? 'products', one = met?.op ?? 'product'
   const board = view === 'board'
   const specs: MetricSpec[] = [
     { title: 'Area', unit: 'post-fit logic elements (LEs) · log scale', value: (r) => r.le,
@@ -67,17 +76,17 @@ export default function AnalysisSection({ block }: { block: Block }) {
       footnote: 'Static timing analysis (a worst-case bound, not a measurement). Software lines: the Nios V/m system clock.' },
     board
       ? { title: 'Latency on the board', unit: 'clock cycles at 50 MHz, operand capture to result · log scale', value: (r) => r.board_latency_cycles, note: derived,
-          footnote: 'Measured with the on-board bench; hollow markers are sequential widths not run on the board (⌈W/k⌉+1). Software: mean cycles per product.' }
-      : { title: 'Latency at each design’s own Fmax', unit: 'ns per product · log scale', value: (r) => r.latency_ns,
-          footnote: 'Combinational: one period 1/Fmax; sequential: ⌈W/k⌉ periods; software: cycles at the Nios’ 70.2 MHz (ANALYSIS_REPORT §3).' },
+          footnote: `Measured with the on-board bench; hollow markers are widths not run on the board (latency formula of the design). Software: mean cycles per ${one}.` }
+      : { title: 'Latency at each design’s own Fmax', unit: `ns per ${one} · log scale`, value: (r) => r.latency_ns,
+          footnote: 'Combinational: one period 1/Fmax; clocked designs: their latency in periods; software: cycles at the Nios’ 70.2 MHz (ANALYSIS_REPORT §3).' },
     board
-      ? { title: 'Throughput on the board', unit: 'million products per second at 50 MHz · log scale', value: (r) => r.board_mops, note: derived,
+      ? { title: 'Throughput on the board', unit: `million ${ops} per second at 50 MHz · log scale`, value: (r) => num(r, met?.board_throughput ?? 'board_mops'), note: derived,
           footnote: '50 MHz divided by the initiation interval measured on the board.' }
-      : { title: 'Throughput at each design’s own Fmax', unit: 'million products per second · log scale', value: (r) => r.throughput_mops,
-          footnote: 'Combinational: Fmax (a new product every cycle); sequential: Fmax / (⌈W/k⌉+1).' },
+      : { title: 'Throughput at each design’s own Fmax', unit: `million ${ops} per second · log scale`, value: (r) => num(r, met?.throughput ?? 'throughput_mops'),
+          footnote: `Combinational and pipelined: Fmax (a new ${one} every cycle); sequential: Fmax / initiation interval.` },
   ]
   const areaTime: MetricSpec = { title: 'Area × time', unit: 'LEs × latency in ns at own Fmax · lower is better · log scale', value: (r) => r.area_time_le_ns,
-    footnote: 'Cost of one product in silicon-time: small-and-slow and big-and-fast designs meet here.' }
+    footnote: `Cost of one ${one} in silicon-time: small-and-slow and big-and-fast designs meet here.` }
 
   return (
     <div className="space-y-5">
@@ -92,18 +101,18 @@ export default function AnalysisSection({ block }: { block: Block }) {
             const on = shown.has(d.key)
             return (
               <button key={d.key} aria-pressed={on} title={`${d.label}: ${d.principle}`}
-                onClick={() => setShown((s) => { const n = new Set(s); if (n.has(d.key)) n.delete(d.key); else n.add(d.key); return n })}
+                onClick={() => setShown(() => { const n = new Set(shown); if (n.has(d.key)) n.delete(d.key); else n.add(d.key); return n })}
                 className={`flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] transition ${on ? 'border-ink-500 text-zinc-200' : 'border-ink-700 text-zinc-600 hover:text-zinc-400'}`}>
-                <span className="inline-block h-0.5 w-3 rounded" style={{ background: on ? d.color : '#3f3f46', ...(d.key === 'sa_sw' ? { backgroundImage: 'none' } : {}) }} />
+                <span className="inline-block h-0.5 w-3 rounded" style={{ background: on ? d.color : '#3f3f46' }} />
                 {d.label.replace('Software: ', '')}
               </button>
             )
           })}
-          <button onClick={() => setShown(new Set(DEFAULT_SHOWN))} className="text-[11px] text-zinc-600 hover:text-lab-300">reset</button>
+          <button onClick={() => setShown(null)} className="text-[11px] text-zinc-600 hover:text-lab-300">reset</button>
         </div>
       </div>
 
-      <KpiRow h={h} />
+      <KpiRow h={h} op={op} />
 
       <div className="grid gap-4 lg:grid-cols-2">
         {specs.map((s) => <WidthChart key={s.title} rows={rows} series={series} widths={widths} spec={s} />)}
@@ -111,7 +120,7 @@ export default function AnalysisSection({ block }: { block: Block }) {
 
       <div className="grid gap-4 lg:grid-cols-2">
         <ParetoChart rows={rows} width={width} view={view} labels={labels} />
-        <SpeedupBars rows={rows} width={width} view={view} labels={labels} />
+        <SpeedupBars rows={rows} width={width} view={view} labels={labels} compiler={op.id === 'divider' ? 'compiler / %' : 'compiler *'} unit={one} />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">

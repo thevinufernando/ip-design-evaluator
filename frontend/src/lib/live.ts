@@ -4,15 +4,19 @@ import { getJSON } from './api'
 export interface Design {
   key: string
   label: string
-  kind: 'comb' | 'seq' | 'sw'
+  kind: 'comb' | 'seq' | 'pipe' | 'mdiv' | 'sw'
   project: string | null
   color: string
   principle: string
   bits_per_cycle?: number
-  sim?: { module: string; params: Record<string, number> }
+  sim?: { module: string; params: Record<string, number>; max_width?: number }
+  slot?: number
 }
 
 export interface Bits { value?: string; hex: string; bin: string; width: number; signed?: boolean }
+
+/** Result of a live run: 'outputs' = product (multiplier) or quotient + remainder (divider). */
+export interface Outputs { outputs?: Record<string, Bits>; packed?: Bits; product?: Bits; quotient?: Bits; remainder?: Bits; special?: string | null }
 
 export interface BuildInfo {
   name: string; project: string; wa: number; wb: number; a_signed: boolean; b_signed: boolean; suffix: string | null
@@ -24,14 +28,15 @@ export interface BoardPlan {
   design: string; label: string; kind: string; color: string; a: string; b: string
   build: BuildInfo; alternatives: string[]
   operands: { a: Bits; b: Bits }
-  expected: Bits
+  expected: Bits & Outputs
+  special?: string | null
 }
 
-export interface BoardResult {
-  design: string; label: string; kind: string; color: string; target: 'board'
+export interface BoardResult extends Outputs {
+  block?: string; design: string; label: string; kind: string; color: string; target: 'board'
   build: BuildInfo
   operands: { a: Bits; b: Bits }
-  product: Bits; expected: Bits; match: boolean; all_correct: boolean
+  expected: Bits & Outputs; match: boolean; all_correct: boolean
   status_flags: { done: boolean; timeout: boolean; spurious: boolean }
   latency_cycles: number; latency_ns: number | null; clk_mhz: number
   burst: null | {
@@ -84,16 +89,16 @@ export interface SimPlan {
   design: string; label: string; kind: string; color: string; a: string; b: string
   wa: number; wb: number; a_signed: boolean; b_signed: boolean
   module: string; generics: Record<string, number>
-  operands: { a: Bits; b: Bits }; expected: Bits; expected_cycles: number | null
+  operands: { a: Bits; b: Bits }; expected: Bits & Outputs; expected_cycles: number | null; special?: string | null
 }
 
 export interface WaveSignal { id: string; name: string; scope: string; width: number; changes: [number, string][] }
 export interface Waveform { timescale_fs: number; end_time: number; signals: WaveSignal[] }
 
-export interface SimResult {
-  design: string; label: string; kind: string; color: string; target: 'sim'
+export interface SimResult extends Outputs {
+  block?: string; design: string; label: string; kind: string; color: string; target: 'sim'
   module: string; generics: Record<string, number>
-  operands: { a: Bits; b: Bits }; product: Bits; expected: Bits; match: boolean; all_correct: boolean
+  operands: { a: Bits; b: Bits }; expected: Bits & Outputs; match: boolean; all_correct: boolean
   latency_cycles: number | null; expected_cycles: number | null; cycles_ok: boolean | null
   clk_mhz: number | null; latency_ns: number | null; combinational: boolean
   trace: Waveform | null; testbench: string; sources: string[]
@@ -104,19 +109,19 @@ export interface NiosStored { net_min: number; net_mean: number; net_max: number
 
 export interface NiosPlan {
   a: string; b: string; width: number; signed: boolean; routines: string[]; repeat: number
-  operands: { a: Bits; b: Bits }; expected: Bits; stored: Record<string, NiosStored>
+  operands: { a: Bits; b: Bits }; expected: Bits & Outputs; stored: Record<string, NiosStored>; special?: string | null
 }
 
-export interface NiosRoutineResult {
-  name: string; impl: 'compiler' | 'shift_add'; label: string
-  product: Bits; match: boolean; raw_cycles: number[]; net_cycles: number[]; net_min: number; net_max: number
+export interface NiosRoutineResult extends Outputs {
+  name: string; impl: 'compiler' | 'shift_add' | 'shift_sub'; label: string
+  match: boolean; raw_cycles: number[]; net_cycles: number[]; net_min: number; net_max: number
   deterministic: boolean; time_us: number; stored: NiosStored | null; within_stored_range: boolean | null
   stored_same_vector: { idx: number; kind: string; net_cycles: number; equal: boolean } | null
 }
 
 export interface NiosResult {
-  target: 'nios'; label: string; width: number; signed: boolean
-  operands: { a: Bits; b: Bits }; expected: Bits
+  target: 'nios'; block?: string; label: string; width: number; signed: boolean
+  operands: { a: Bits; b: Bits }; expected: Bits & Outputs; special?: string | null
   routines: NiosRoutineResult[]; all_correct: boolean
   calibration: { cycles: number[]; median: number; stored: number | null }
   clk_mhz: number

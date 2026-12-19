@@ -1,5 +1,6 @@
 import { motion } from 'motion/react'
 import { CheckCircle2, Cpu, GitCommitHorizontal, Layers, MemoryStick, ShieldCheck, Waves } from 'lucide-react'
+import { blockOp } from '../../lib/blockOps'
 import type { Block } from '../../lib/blocks'
 import type { Design } from '../../lib/live'
 import { useJSON, useStored } from '../../lib/useStored'
@@ -34,6 +35,7 @@ export default function Overview({ block }: { block: Block }) {
   const hw = designs.filter((d) => d.kind !== 'sw')
   const sw = designs.filter((d) => d.kind === 'sw')
   const dev = meta.res?.device
+  const op = blockOp(block.id)
   const errors = t ? t.sim_errors + t.board_errors + (t.sw_errors ?? 0) : null
 
   return (
@@ -80,8 +82,8 @@ export default function Overview({ block }: { block: Block }) {
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
           <Kpi delay={0} icon={<Layers className="size-3.5" />} label="Designs" value={`${hw.length}`} sub={`hardware${sw.length ? ` + ${sw.length} software` : ''}`} />
           <Kpi delay={0.05} icon={<Waves className="size-3.5" />} label="Simulations" value={t.sim_configs.toLocaleString()} sub={`${t.sim_pass.toLocaleString()} configurations pass`} />
-          <Kpi delay={0.1} icon={<Cpu className="size-3.5" />} label="Board checks" value={t.board_vectors.toLocaleString()} sub={`products in ${t.board_configs} board runs`} />
-          <Kpi delay={0.15} icon={<MemoryStick className="size-3.5" />} label="Software checks" value={(t.sw_vectors ?? 0).toLocaleString()} sub="products on the Nios V" />
+          <Kpi delay={0.1} icon={<Cpu className="size-3.5" />} label="Board checks" value={t.board_vectors.toLocaleString()} sub={`${op.ops} in ${t.board_configs} board runs`} />
+          <Kpi delay={0.15} icon={<MemoryStick className="size-3.5" />} label="Software checks" value={(t.sw_vectors ?? 0).toLocaleString()} sub={`${op.ops} on the Nios V`} />
           <Kpi delay={0.2} icon={<ShieldCheck className="size-3.5" />} label="Delay probes" value={t.delay_probes.toLocaleString()} sub="real propagation delays measured" />
           <Kpi delay={0.25} icon={<CheckCircle2 className="size-3.5" />} label="Errors" value={errors?.toLocaleString() ?? '—'} sub="across all checks" />
         </div>
@@ -94,7 +96,7 @@ export default function Overview({ block }: { block: Block }) {
               className="flex items-center gap-2 rounded-full border border-ink-600 bg-ink-900/60 px-3 py-1 text-xs text-zinc-300">
               <span className="size-2 rounded-full" style={{ background: d.kind === 'sw' ? '#d4d4d8' : d.color }} />
               {d.label}
-              <span className="text-[10px] uppercase text-zinc-600">{d.kind === 'comb' ? 'combinational' : d.kind === 'seq' ? 'sequential' : 'software'}</span>
+              <span className="text-[10px] uppercase text-zinc-600">{op.kindLabel[d.kind] ?? 'software'}</span>
             </motion.span>
           ))}
         </div>

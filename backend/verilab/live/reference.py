@@ -1,14 +1,16 @@
-"""Input checks and Python reference results for the blocks whose hardware is not built yet
-(integer divider, matrix multiplier). Results are labelled 'reference': computed by Python, not by a design.
+"""Input checks and Python reference results: the integer divider (exact RISC-V result, also shown next to
+the live runs) and the matrix multiplier (hardware not built yet). Results are labelled 'reference':
+computed by Python, not by a design.
 
-Divider semantics follow the usual hardware/C convention: the quotient is truncated toward zero and
-the remainder has the sign of the dividend (a = q*b + r, |r| < |b|), not Python's floor division.
+Divider semantics = the hardware's RISC-V / C rules (live/ops.py): the quotient is truncated toward zero,
+the remainder has the sign of the dividend; b = 0 -> q = all ones, r = dividend; MIN / -1 -> q = MIN, r = 0.
 """
 from __future__ import annotations
 
 from ..data import source as src
 from ..jobs import JobError
 from .numbers import OperandError, encode, fits, fmt_bits, min_width, parse_int, value_range
+from .ops import op, special_case
 
 
 def _int(text: object, name: str) -> int:
@@ -21,25 +23,28 @@ def _int(text: object, name: str) -> int:
 def divide(params: dict) -> dict:
     widths = src.block_def("divider")["widths"]
     a, b = _int(params.get("a"), "Dividend"), _int(params.get("b"), "Divisor")
-    if b == 0:
-        raise JobError("divide_by_zero", "The divisor is 0: the quotient is undefined",
-                       "Hardware dividers flag this case instead of producing a result; enter a non-zero divisor")
     signed = a < 0 or b < 0 or bool(params.get("signed"))
-    q = abs(a) // abs(b) * (1 if (a < 0) == (b < 0) else -1)
-    r = a - q * b
-    # the quotient must fit too: -2^(w-1) / -1 = 2^(w-1) needs the next width
-    need = max(min_width(a, signed), min_width(b, signed), min_width(q, signed))
-    w = next((x for x in widths if x >= need), None)
-    if w is None:
-        raise JobError("too_large", f"The operands need {need} bits; the divider is planned up to {widths[-1]} bits")
+    wn = next((x for x in widths if x >= min_width(a, signed)), None)
+    wd = next((x for x in widths if x >= min_width(b, signed)), None)
+    if wn is None or wd is None:
+        need = max(min_width(a, signed), min_width(b, signed))
+        raise JobError("too_large", f"The operands need {need} bits; the dividers go up to {widths[-1]} bits")
+    wn, wd = int(params.get("wn") or wn), int(params.get("wd") or wd)
+    for name, v, w in (("Dividend", a, wn), ("Divisor", b, wd)):
+        if w not in widths or not fits(v, w, signed):
+            lo, hi = value_range(w, signed) if w in widths else (0, 0)
+            raise JobError("bad_input", f"{name} = {v:,} does not fit {w} bits {'signed' if signed else 'unsigned'}"
+                           + (f" ({lo:,} … {hi:,})" if w in widths else ""))
+    o = op("divider")
+    res = o.golden(encode(a, wn), encode(b, wd), wn, wd, signed, signed)
     return {
-        "block": "divider", "origin": "reference", "width": w, "signed": signed,
-        "operands": {"a": {"value": str(a), "signed": signed, **fmt_bits(encode(a, w), w)},
-                     "b": {"value": str(b), "signed": signed, **fmt_bits(encode(b, w), w)}},
-        "quotient": {"value": str(q), "signed": signed, **fmt_bits(encode(q, w), w)},
-        "remainder": {"value": str(r), "signed": signed, **fmt_bits(encode(r, w), w)},
-        "convention": "quotient truncated toward zero; remainder has the sign of the dividend",
-        "hardware": "not built yet",
+        "block": "divider", "origin": "reference", "wn": wn, "wd": wd, "width": max(wn, wd), "signed": signed,
+        "operands": {"a": {"value": str(a), "signed": signed, **fmt_bits(encode(a, wn), wn)},
+                     "b": {"value": str(b), "signed": signed, **fmt_bits(encode(b, wd), wd)}},
+        **o.describe(res, wn, wd, signed, signed),
+        "special": special_case("divider", a, b, wn, signed),
+        "convention": "RISC-V / C: quotient truncated toward zero, remainder with the dividend's sign; "
+                      "b = 0 → q = all ones, r = dividend; MIN / −1 → q = MIN, r = 0",
     }
 
 

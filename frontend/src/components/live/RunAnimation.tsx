@@ -1,5 +1,6 @@
 import { motion } from 'motion/react'
 import { Check, Cpu, MemoryStick, Monitor, Usb, Waves } from 'lucide-react'
+import { liveTarget } from '../../lib/blockOps'
 import type { Job } from '../../lib/jobs'
 
 /**
@@ -10,12 +11,12 @@ import type { Job } from '../../lib/jobs'
 type Phase = 'probe' | 'compile' | 'bitstream' | 'link' | 'packets' | 'compute' | 'burst' | 'wave' | 'verify' | 'idle'
 
 const PHASES: Record<string, Record<string, Phase>> = {
-  'board.multiply': {
+  board: {
     'check board': 'probe', 'program FPGA': 'bitstream', 'open JTAG link': 'link', 'identify design': 'packets',
     compute: 'compute', 'measure throughput': 'burst', verify: 'verify',
   },
-  'sim.multiply': { prepare: 'compile', 'compile RTL': 'compile', simulate: 'wave', 'read waveform': 'packets', verify: 'verify' },
-  'nios.multiply': {
+  sim: { prepare: 'compile', 'compile RTL': 'compile', simulate: 'wave', 'read waveform': 'packets', verify: 'verify' },
+  nios: {
     'check board': 'probe', 'build program': 'compile', 'program FPGA': 'bitstream', 'start debugger': 'link',
     'load & run': 'compute', verify: 'verify',
   },
@@ -48,9 +49,10 @@ function Packets({ from, to, n, dur, color, delay = 0, r = 3.5 }: { from: number
 
 export default function RunAnimation({ job }: { job: Job }) {
   const running = job.steps.find((s) => s.state === 'running')
-  const phase: Phase = job.state === 'queued' ? 'idle' : (running && PHASES[job.kind]?.[running.name]) || 'idle'
-  const sim = job.kind === 'sim.multiply'
-  const nios = job.kind === 'nios.multiply'
+  const tgt = liveTarget(job.kind) ?? 'board'
+  const phase: Phase = job.state === 'queued' ? 'idle' : (running && PHASES[tgt]?.[running.name]) || 'idle'
+  const sim = tgt === 'sim'
+  const nios = tgt === 'nios'
   const green = '#39ff88'
   const mint = '#6ee7c8'
   const target = sim ? 'Questa' : nios ? 'Nios V/m' : 'Cyclone IV E'

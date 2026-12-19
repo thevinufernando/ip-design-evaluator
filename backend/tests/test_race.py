@@ -25,3 +25,16 @@ def test_race_needs_targets_and_designs():
     with pytest.raises(JobError):
         race.plan({"a": "1", "b": "2", "designs": [], "targets": ["board"]})
     assert race.plan({"a": "1", "b": "2", "designs": [], "targets": ["nios"]})["nios"]["ok"]
+
+
+def test_divider_race_lanes():
+    r = race.plan({"block": "divider", "a": "-1000", "b": "7", "designs": ["rest", "p1", "r8", "nrt", "c_sw"],
+                   "targets": ["board", "sim", "nios"]})
+    assert (r["width"], r["signed"], r["jobs"]["board"]) == (16, True, "board.divide")
+    lanes = {l["design"]: l for l in r["lanes"]}
+    assert set(lanes) == {"rest", "p1", "r8", "nrt", "c_sw", "sd_sw"}
+    assert lanes["rest"]["targets"]["board"]["plan"]["build"]["name"] == "v1_32x32_ss"
+    assert lanes["r8"]["targets"]["board"]["error"]["code"] == "no_build"          # no radix-256 bitstream
+    assert lanes["r8"]["targets"]["sim"]["plan"]["expected_cycles"] == 4            # ceil(16 / 8) + 2
+    assert lanes["sd_sw"]["routine"] == "sd_s16"
+    assert lanes["p1"]["targets"]["sim"]["plan"]["expected"]["quotient"]["value"] == "-142"

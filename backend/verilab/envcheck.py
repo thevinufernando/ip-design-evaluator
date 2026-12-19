@@ -151,36 +151,46 @@ def _source_checks() -> list[Check]:
     out = [Check("source", "source", "Design project", "ok",
                  f"{SOURCE_ROOT.name} @ {meta['commit_short'] or 'no git'}", data=meta)]
     try:
-        b = src.builds("multiplier")
-        n = sum(x["sof_available"] for x in b)
+        per = {}
+        for blk in src.registry()["blocks"]:
+            if blk.get("projects") and blk.get("designs"):
+                b = src.builds(blk["id"])
+                per[blk["id"]] = (sum(x["sof_available"] for x in b), len(b))
+        n = sum(v[0] for v in per.values())
         out.append(Check("board_builds", "board", "Board bitstreams", "ok" if n else "error",
-                         f"{n} of {len(b)} multiplier configurations have a .sof",
+                         "; ".join(f"{bid}: {a} of {t} configurations have a .sof" for bid, (a, t) in per.items()),
                          "" if n else "Build them in the design project (build_board.py)",
-                         data={"available": n, "total": len(b)}))
+                         data={"available": n, "total": sum(v[1] for v in per.values()),
+                               "per_block": {k: {"available": a, "total": t} for k, (a, t) in per.items()}}))
     except Exception as e:  # noqa: BLE001
         out.append(Check("board_builds", "board", "Board bitstreams", "error", str(e)))
     sw = src.registry()["software"]
+    benches = [(b["id"], b["software_results"]) for b in src.registry()["blocks"] if b.get("software_results")]
     need = {"Nios .sof": f"{sw['folder']}/output_files/niosv_baseline.sof",
             "system .sopcinfo": f"{sw['folder']}/hw/niosv_sys.sopcinfo",
-            "C sources": f"{sw['folder']}/sw/src/mul_sw.c",
+            **{f"C sources ({bid})": f"{sw['folder']}/{r['src_dir']}/{r['source']}" for bid, r in benches},
             "build_sw.py (BSP settings)": f"{sw['folder']}/scripts/build_sw.py"}
     missing = [k for k, v in need.items() if not (SOURCE_ROOT / v).exists()]
     out.append(Check("nios_files", "nios", "Nios V system files", "error" if missing else "ok",
                      f"missing: {', '.join(missing)}" if missing else "bitstream, .sopcinfo, C sources and BSP settings found"))
-    info_f = RUNTIME_DIR / "nios" / "build_info.json"
-    if info_f.exists():
+    parts, bad = [], []
+    for bid, r in benches:
+        info_f = RUNTIME_DIR / "nios" / r["bench"] / "build_info.json"
+        if not info_f.exists():
+            parts.append(f"{bid}: not built yet (built on the first run, ≈30 s)")
+            continue
         try:
             info = json.loads(info_f.read_text())
             ident = info.get("all_identical")
-            out.append(Check("nios_program", "nios", "VeriLab Nios program", "ok" if ident is not False else "warn",
-                             f"built ({info['size']['text'] + info['size']['data']:,} B); routines "
-                             + ("identical to the baseline build" if ident else "NOT identical to the baseline build"
-                                if ident is False else "not compared (no baseline build)"),
-                             "" if ident is not False else "Live cycle counts may differ from the stored baseline"))
+            parts.append(f"{bid}: built ({info['size']['text'] + info['size']['data']:,} B), routines "
+                         + ("identical to the baseline build" if ident else "NOT identical to the baseline build"
+                            if ident is False else "not compared (no baseline build)"))
+            if ident is False:
+                bad.append(bid)
         except (OSError, ValueError, KeyError, TypeError):
-            pass
-    else:
-        out.append(Check("nios_program", "nios", "VeriLab Nios program", "ok", "not built yet: built on the first Nios run (≈30 s)"))
+            parts.append(f"{bid}: unreadable build info (rebuilt on the next run)")
+    out.append(Check("nios_program", "nios", "VeriLab Nios programs", "warn" if bad else "ok", "; ".join(parts),
+                     "Live cycle counts may differ from the stored baseline" if bad else ""))
     return out
 
 

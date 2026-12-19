@@ -8,10 +8,12 @@ import BlockStatusPanel from '../shell/BlockStatusPanel'
 import CarrySaveView from './CarrySaveView'
 import CodeViewer from './CodeViewer'
 import DesignStory, { type Explain } from './DesignStory'
+import DivStepper from './DivStepper'
 import SeqStepper from './SeqStepper'
 import TreeDiagram from './TreeDiagram'
 
-const GROUPS: [string, string][] = [['comb', 'Combinational'], ['seq', 'Sequential'], ['sw', 'Software']]
+const GROUPS: [string, string][] = [['comb', 'Combinational'], ['seq', 'Sequential'], ['pipe', 'Pipelined'], ['mdiv', 'Multiplicative'], ['sw', 'Software']]
+const FIRST: Record<string, string> = { multiplier: 'v2', divider: 'rest' }
 
 function Model({ e }: { e: Explain }) {
   switch (e.model) {
@@ -21,6 +23,12 @@ function Model({ e }: { e: Explain }) {
     case 'shift_add_comb': return <SeqStepper variant="v2" unrolled />
     case 'carry_save': return <CarrySaveView />
     case 'tree': return <TreeDiagram focus={e.design === 'wal' ? 'wallace' : 'dadda'} />
+    case 'div_comb': return <DivStepper key={e.design} variant="comb" trimmed={e.design !== 'cf'} />
+    case 'div_restoring': return <DivStepper variant="restoring" />
+    case 'div_nonrestoring': return <DivStepper variant="nonrestoring" />
+    case 'div_radix': return <DivStepper key={e.design} variant="radix" k={({ r2: 2, r4: 4, r8: 8 } as Record<string, number>)[e.design] ?? 2} />
+    case 'div_pipe': return <DivStepper key={e.design} variant="pipe" k={Number(e.design.slice(1)) || 1} />
+    case 'div_mdiv': return <DivStepper key={e.design} variant="mdiv" algo={e.design.startsWith('nr') ? 'nr' : 'gs'} />
     default: return (
       <div className="flex flex-wrap items-center gap-3 text-sm text-zinc-400">
         This routine runs on the Nios V/m soft CPU; the C source is shown below.
@@ -35,13 +43,17 @@ const MODEL_TITLE: Record<string, string> = {
   seq_v1: 'Step through it: one multiplier bit per clock', seq_v2: 'Step through it: one multiplier bit per clock',
   seq_radix: 'Step through it: k multiplier bits per clock', shift_add_comb: 'Watch the adder chain settle',
   carry_save: 'Row by row: carry-save addition', tree: 'Dot diagram: reduction stage by stage',
+  div_comb: 'Watch the subtract-or-keep rows settle', div_restoring: 'Step through it: one quotient bit per clock',
+  div_nonrestoring: 'Step through it: add or subtract by the remainder’s sign', div_radix: 'Step through it: k quotient bits per clock',
+  div_pipe: 'The array cut into pipeline stages', div_mdiv: 'Converge on the quotient: reciprocal estimate and iterations',
 }
 
 /** How each architecture works: explanation from the reports, an interactive model, and the RTL. */
 export default function ExplorerSection({ block }: { block: Block }) {
   const active = block.status === 'active'
   const des = useStored<Design[]>(active ? `/api/blocks/${block.id}/designs` : null)
-  const [key, setKey] = useState('v2')
+  const [picked, setKey] = useState<string | null>(null)
+  const key = picked ?? FIRST[block.id] ?? 'v2'
   const ex = useStored<Explain>(active ? `/api/blocks/${block.id}/designs/${key}/explain` : null)
   if (!active) return <BlockStatusPanel block={block} />
   const designs = des.res?.data ?? []

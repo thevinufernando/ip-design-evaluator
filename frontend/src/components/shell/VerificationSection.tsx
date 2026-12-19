@@ -1,3 +1,4 @@
+import { blockOp } from '../../lib/blockOps'
 import type { Block } from '../../lib/blocks'
 import { useStored } from '../../lib/useStored'
 import BlockStatusPanel from './BlockStatusPanel'
@@ -24,7 +25,7 @@ export default function VerificationSection({ block }: { block: Block }) {
             <th className="px-4 py-2.5 text-right font-medium">Sim configs (pass)</th>
             <th className="px-4 py-2.5 text-right font-medium">Sim vectors</th>
             <th className="px-4 py-2.5 text-right font-medium">Board runs</th>
-            <th className="px-4 py-2.5 text-right font-medium">Board products</th>
+            <th className="px-4 py-2.5 text-right font-medium">Board {blockOp(block.id).ops}</th>
             <th className="px-4 py-2.5 text-right font-medium">Delay probes</th>
             <th className="px-4 py-2.5 text-right font-medium">Errors</th>
           </tr>

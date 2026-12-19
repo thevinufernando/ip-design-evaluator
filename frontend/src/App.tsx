@@ -13,6 +13,7 @@ import Overview from './components/shell/Overview'
 import Section from './components/shell/Section'
 import SectionNav from './components/shell/SectionNav'
 import VerificationSection from './components/shell/VerificationSection'
+import { blockOp, hasLiveRuns } from './lib/blockOps'
 import { useBlock } from './lib/blocks'
 import { DOCK_QUERY, DRAWER_SPRING, DRAWER_W } from './lib/layout'
 import { useEnv } from './lib/env'
@@ -29,6 +30,8 @@ export default function App() {
   const xl = useMediaQuery('(min-width: 1180px)')
   const navCompact = !xl || shifted               // section links: icons only when the page is narrow
   const { block } = useBlock()
+  const live = !!block && block.status === 'active' && hasLiveRuns(block.id)   // matrix: not built yet
+  const op = blockOp(block?.id)
 
   // Overlay mode (narrow screens): drawer and environment panel are mutually exclusive.
   const toggleActivity = useCallback(() => {
@@ -107,24 +110,22 @@ export default function App() {
           {block ? (
             <>
               <Section id="overview"><Overview block={block} /></Section>
-              <Section id="live" origin="live" subtitle="Compute a product now: on the FPGA board, in the Questa simulator or on the Nios V soft CPU">
-                {block.status === 'active' && block.id === 'multiplier'
-                  ? <div className="mx-auto max-w-5xl"><LiveRunPanel /></div>
+              <Section id="live" origin="live" subtitle={`Compute ${live ? (op.id === 'divider' ? 'a quotient and remainder' : 'a product') : 'a result'} now: on the FPGA board, in the Questa simulator or on the Nios V soft CPU`}>
+                {live
+                  ? <div className="mx-auto max-w-5xl"><LiveRunPanel key={block.id} block={block.id} /></div>
                   : <ComingSoon what={`${block.label} input forms (Python reference result until the hardware exists)`} step={13}
-                      bullets={block.inputs.kind === 'matrix'
-                        ? ['3×3 / 5×5 / 7×7 grid editor', 'per-cell validation', 'reference product', 'board/simulator runs once built']
-                        : ['dividend / divisor inputs', 'divide-by-zero check', 'quotient & remainder (reference)', 'board/simulator runs once built']} />}
+                      bullets={['3×3 / 5×5 / 7×7 grid editor', 'per-cell validation', 'reference product', 'board/simulator runs once built']} />}
               </Section>
               <Section id="compare" origin="mixed" subtitle="The same operands on several designs at once: a race of results, cycles and time">
-                {block.status === 'active' && block.id === 'multiplier'
-                  ? <ComparePanel />
+                {live
+                  ? <ComparePanel key={block.id} block={block.id} />
                   : <ComingSoon what={`${block.label} comparison`} step={13} bullets={['available once the designs have board builds']} />}
               </Section>
               <Section id="explorer" origin="stored" subtitle="How each architecture works: explanation, RTL, step-by-step animation">
-                <ExplorerSection block={block} />
+                <ExplorerSection key={block.id} block={block} />
               </Section>
               <Section id="analysis" origin="stored" originExtra="design project" subtitle="Cost, timing and performance of every design, from the stored results">
-                <AnalysisSection block={block} />
+                <AnalysisSection key={block.id} block={block} />
               </Section>
               <Section id="reports" origin="stored" subtitle="The evaluation reports of the design project, rendered">
                 <ComingSoon what="Report reader" step={14} bullets={['rendered REPORT.md files with figures', 'print / PDF export']} />

@@ -117,18 +117,18 @@ def figures(block: str) -> dict:
 
 
 @router.get("/software/baseline")
-def software_baseline() -> dict:
-    return _stored(_call(src.software_baseline))
+def software_baseline(block: str = "multiplier") -> dict:
+    return _stored(_call(src.software_baseline, block))
 
 
 @router.get("/software/raw")
-def software_raw(name: str | None = None) -> dict:
-    return _stored(_call(src.software_raw, name))
+def software_raw(name: str | None = None, block: str = "multiplier") -> dict:
+    return _stored(_call(src.software_raw, name, block))
 
 
 @router.get("/software/vs-hw")
-def software_vs_hw() -> dict:
-    return _stored(_call(src.software_vs_hw))
+def software_vs_hw(block: str = "multiplier") -> dict:
+    return _stored(_call(src.software_vs_hw, block))
 
 
 @router.get("/software/system")

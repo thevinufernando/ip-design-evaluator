@@ -47,57 +47,84 @@ def dominance(rows: list[dict], metric: str = "latency_ns") -> list[dict]:
     return out
 
 
+def _metrics(block: str) -> dict:
+    return src.block_def(block).get("metrics") or {"board_throughput": "board_mops", "throughput": "throughput_mops",
+                                                    "op": "product", "ops": "products"}
+
+
 def headline(block: str) -> dict[str, Any]:
     rows = _rows(block)
+    met = _metrics(block)
     hw = [r for r in rows if r["kind"] != "sw"]
     sw = [r for r in rows if r["kind"] == "sw"]
     widths = sorted({r["width"] for r in rows})
     device_le = src.registry()["device"][DEVICE_KEY]
-
-    # fastest at the widest width where combinational designs were measured on the board
-    measured = [r for r in hw if r.get("measured_window_ns")]
-    w_fast = max((r["width"] for r in measured), default=None)
-    fastest = min((r for r in measured if r["width"] == w_fast), key=lambda r: r["measured_window_ns"], default=None)
-    fastest_cycles_up_to = None
-    if fastest:
-        same = sorted((r for r in hw if r["design"] == fastest["design"] and r.get("board_source") == "board"),
-                      key=lambda r: r["width"])
-        fastest_cycles_up_to = {"cycles": fastest["board_latency_cycles"],
-                                "max_width": max((r["width"] for r in same if r["board_latency_cycles"] == fastest["board_latency_cycles"]), default=None)}
-
-    # smallest design at every width (fitting designs)
-    smallest = {}
-    for w in widths:
-        cands = [r for r in hw if r["width"] == w and r.get("fit") == 1 and r.get("le") is not None]
-        if cands:
-            s = min(cands, key=lambda r: r["le"])
-            smallest[w] = {"design": s["design"], "label": s["label"], "le": s["le"]}
-    smallest_design = {v["design"] for v in smallest.values()}
-    no_fit = [{"design": r["design"], "label": r["label"], "width": r["width"], "le": r["le"]}
-              for r in hw if r.get("fit") == 0]
-
-    dom = dominance(rows)
-    c_sw = [r for r in sw if r["design"] == "c_sw"]
-    sp = [r["speedup_vs_c_board"] for r in hw if r.get("speedup_vs_c_board")]
-
     delay = src.delay_results(block)
+
+    # measured propagation delay per (design, W): summary column when present (multiplier), else the
+    # square unsigned delay probes (divider: shift_and_substract_core)
+    measured: dict[tuple[str, int], float] = {}
+    sta: dict[tuple[str, int], float] = {}
+    for r in hw:
+        if r.get("measured_window_ns"):
+            measured[(r["design"], r["width"])] = r["measured_window_ns"]
+            if r.get("sta_window_ns"):
+                sta[(r["design"], r["width"])] = r["sta_window_ns"]
+    if not measured:
+        for r in delay:
+            if r["wa"] == r["wb"] and not r["a_signed"] and not r["b_signed"] and r.get("design"):
+                measured[(r["design"], r["wa"])] = r["window_core_ns"]
+                sta[(r["design"], r["wa"])] = r["sta_slow_85c_window_ns"]
+    w_fast = max((w for _, w in measured), default=None)
+    fastest = None
+    if w_fast is not None:
+        key = min((k for k in measured if k[1] == w_fast), key=lambda k: measured[k])
+        row = next((r for r in hw if (r["design"], r["width"]) == key), None)
+        same = sorted((r for r in hw if r["design"] == key[0] and r.get("board_source") == "board"), key=lambda r: r["width"])
+        cyc = row.get("board_latency_cycles") if row else None
+        fastest = {"design": key[0], "label": row["label"] if row else key[0], "width": w_fast, "measured_ns": measured[key],
+                   "latency_ns_sta": row.get("latency_ns") if row else None,
+                   "board_cycles": None if cyc is None else {"cycles": cyc, "max_width": max(
+                       (r["width"] for r in same if r["board_latency_cycles"] == cyc), default=w_fast)}}
+
+    def best(key: str, lower: bool) -> dict:
+        out = {}
+        for w in widths:
+            c = [r for r in hw if r["width"] == w and r.get("fit") != 0 and r.get(key)]
+            if c:
+                b = (min if lower else max)(c, key=lambda r: r[key])
+                out[w] = {"design": b["design"], "label": b["label"], "value": b[key]}
+        return out
+
+    smallest = {w: {"design": v["design"], "label": v["label"], "le": v["value"]} for w, v in best("le", True).items()}
+    smallest_design = {v["design"] for v in smallest.values()}
+    no_fit = [{"design": r["design"], "label": r["label"], "width": r["width"], "le": r["le"]} for r in hw if r.get("fit") == 0]
+    c_sw = [r for r in sw if r["design"] == "c_sw"]
+    # speed-ups over board-MEASURED rows only (formula rows may not meet 50 MHz); scope given in the response
+    board_only = src.block_def(block).get("speedup_scope", "all") == "board"   # as each block's analysis report states it
+    meas = [r for r in hw if r.get("board_source") == "board"] if board_only else hw
+    sp = [r["speedup_vs_c_board"] for r in meas if r.get("speedup_vs_c_board")]
+    spw = [r["speedup_vs_c_worst_board"] for r in meas if r.get("speedup_vs_c_worst_board")]
+    hw_cyc = [r["board_latency_cycles"] for r in meas if r.get("board_latency_cycles")]
     pct_all = [r["measured_vs_slow85_pct"] for r in delay if r.get("measured_vs_slow85_pct") is not None]
-    sq = [r for r in rows if r.get("measured_window_ns") and r.get("sta_window_ns")]
-    pct_sq = [100 * r["measured_window_ns"] / r["sta_window_ns"] for r in sq]
+    pct_sq = [100 * measured[k] / sta[k] for k in measured if k in sta]
     return {
-        "device_le": device_le,
-        "fastest": None if not fastest else {
-            "design": fastest["design"], "label": fastest["label"], "width": w_fast,
-            "measured_ns": fastest["measured_window_ns"], "latency_ns_sta": fastest.get("latency_ns"),
-            "board_cycles": fastest_cycles_up_to},
+        "device_le": device_le, "op": met.get("op"), "ops": met.get("ops"),
+        "fastest": fastest,
+        "lowest_latency": best("latency_ns", True),
+        "highest_throughput": best(met["throughput"], False),
         "smallest": smallest,
         "smallest_design": next(iter(smallest_design)) if len(smallest_design) == 1 else None,
         "no_fit": no_fit,
-        "dominated": dom,
+        "dominated": dominance(rows),
         "software": None if not c_sw else {
             "label": c_sw[0]["label"], "cycles_min": min(r["board_latency_cycles"] for r in c_sw),
             "cycles_max": max(r["board_latency_cycles"] for r in c_sw),
-            "speedup_min": min(sp) if sp else None, "speedup_max": max(sp) if sp else None},
+            "worst_cycles_max": max((r["sw_worst_cycles"] for r in c_sw if r.get("sw_worst_cycles")), default=None),
+            "speedup_min": min(sp) if sp else None, "speedup_max": max(sp) if sp else None,
+            "speedup_worst_min": min(spw) if spw else None, "speedup_worst_max": max(spw) if spw else None,
+            "hw_cycles_min": min(hw_cyc) if hw_cyc else None, "hw_cycles_max": max(hw_cyc) if hw_cyc else None,
+            "scope": "board-measured hardware rows" if board_only else "all hardware rows (board + formula)"},
         "sta_vs_measured": {
             "square_unsigned": {"min": min(pct_sq), "max": max(pct_sq), "n": len(pct_sq)} if pct_sq else None,
             "all_probes": {"min": min(pct_all), "max": max(pct_all), "n": len(pct_all)} if pct_all else None},
@@ -107,11 +134,12 @@ def headline(block: str) -> dict[str, Any]:
 # --------------------------------------------------------------------------- option comparisons
 def _cfg(r: dict) -> dict:
     p = r["params"]
-    wa = p.get("WA", p.get("WIDTH"))
-    wb = p.get("WB", p.get("WIDTH"))
+    wa = p.get("WA", p.get("WN", p.get("WIDTH")))          # multiplier WA/WB, divider WN/WD
+    wb = p.get("WB", p.get("WD", p.get("WIDTH")))
     sa = p.get("A_SIGNED", p.get("SIGNED", 0))
     sb = p.get("B_SIGNED", p.get("SIGNED", 0))
-    return {"wa": wa, "wb": wb, "sa": sa, "sb": sb, **{k: v for k, v in p.items() if k not in ("WA", "WB", "WIDTH", "A_SIGNED", "B_SIGNED", "SIGNED")}}
+    skip = ("WA", "WB", "WN", "WD", "WIDTH", "A_SIGNED", "B_SIGNED", "SIGNED")
+    return {"wa": wa, "wb": wb, "sa": sa, "sb": sb, **{k: v for k, v in p.items() if k not in skip}}
 
 
 def _point(r: dict) -> dict:
@@ -174,5 +202,7 @@ def delay_overview(block: str) -> list[dict]:
 
 
 def analysis(block: str) -> dict:
+    b = src.block_def(block)
     return {"headline": headline(block), "options": options(block), "delay": delay_overview(block),
-            "nios": src.nios_system() if block == "multiplier" else None}
+            "metrics": b.get("metrics"), "default_shown": b.get("default_shown"),
+            "nios": src.nios_system() if b.get("software_results") else None}
