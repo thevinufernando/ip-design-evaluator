@@ -10,6 +10,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@shikijs/langs": "^4.6.1",
+    "@shikijs/themes": "^4.6.1",
     "lucide-react": "^1.94.0",
     "motion": "^15.0.3",
     "react": "^19.3.1",

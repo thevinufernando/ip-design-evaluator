@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import FileResponse
 
 from .data import analysis as an
+from .data import explain as ex
 from .data import source as src
 from .data.files import SourceFileMissing
 
@@ -96,6 +97,18 @@ def analysis(block: str) -> dict:
     """Derived facts (fastest, smallest, no-fit, dominated, SW vs HW, STA vs measured), option
     comparisons from the sweeps and the delay overview, all computed from the stored results."""
     return _stored(_call(an.analysis, block))
+
+
+@router.get("/blocks/{block}/designs/{key}/explain")
+def explain(block: str, key: str) -> dict:
+    """How a design works: its report sections, RTL/C files and the RTL header comment (design project text)."""
+    return _stored(_call(ex.explain, block, key))
+
+
+@router.get("/tree-schedule")
+def tree_schedule(w: int = 8, wq: int | None = None, tree: str = "dadda", signed: bool = False) -> dict:
+    """Wallace / Dadda reduction schedule from the design project's tree_schedule.py model."""
+    return _stored(_call(ex.tree_schedule, w, wq or w, tree, signed))
 
 
 @router.get("/blocks/{block}/figures")

@@ -5,6 +5,7 @@ import { ActivityButton, ActivityDrawer } from './components/ActivityPanel'
 import StatusLights from './components/StatusLights'
 import AnalysisSection from './components/analysis/AnalysisSection'
 import ComparePanel from './components/compare/ComparePanel'
+import ExplorerSection from './components/explorer/ExplorerSection'
 import LiveRunPanel from './components/live/LiveRunPanel'
 import ComingSoon from './components/shell/ComingSoon'
 import Footer from './components/shell/Footer'
@@ -120,8 +121,7 @@ export default function App() {
                   : <ComingSoon what={`${block.label} comparison`} step={13} bullets={['available once the designs have board builds']} />}
               </Section>
               <Section id="explorer" origin="stored" subtitle="How each architecture works: explanation, RTL, step-by-step animation">
-                <ComingSoon what="Design Explorer" step={12}
-                  bullets={['cycle-by-cycle shift-and-add / sequential stepper', 'Wallace / Dadda dot-diagram animation', 'RTL viewer with highlighting', 'principles from the reports']} />
+                <ExplorerSection block={block} />
               </Section>
               <Section id="analysis" origin="stored" originExtra="design project" subtitle="Cost, timing and performance of every design, from the stored results">
                 <AnalysisSection block={block} />
