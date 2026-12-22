@@ -9,7 +9,7 @@ import BlockStatusPanel from './BlockStatusPanel'
 
 interface Totals {
   sim_configs: number; sim_pass: number; sim_errors: number; board_configs: number; board_vectors: number
-  board_errors: number; delay_probes: number; sw_vectors?: number; sw_errors?: number
+  board_errors: number; delay_probes: number; sw_vectors?: number; sw_errors?: number; sim_vectors?: number
 }
 interface Meta { source: { commit_short: string | null; commit_date: string | null }; device: { board: string; fpga: string; logic_elements: number; clock_mhz: number } }
 
@@ -28,7 +28,7 @@ function Kpi({ icon, label, value, sub, delay }: { icon: React.ReactNode; label:
 export default function Overview({ block }: { block: Block }) {
   const active = block.status === 'active'
   const meta = useJSON<Meta>('/api/meta')
-  const ver = useStored<{ totals: Totals }>(active ? `/api/blocks/${block.id}/verification` : null)
+  const ver = useStored<{ totals: Totals; units?: { sim: string } }>(active ? `/api/blocks/${block.id}/verification` : null)
   const des = useStored<Design[]>(active ? `/api/blocks/${block.id}/designs` : null)
   const t = ver.res?.data.totals
   const designs = des.res?.data ?? []
@@ -61,6 +61,7 @@ export default function Overview({ block }: { block: Block }) {
                 <span className="rounded-md border border-ink-600 px-2 py-0.5">{dev.clock_mhz} MHz</span>
                 {block.widths && <span className="rounded-md border border-ink-600 px-2 py-0.5">{block.widths[0]}–{block.widths[block.widths.length - 1]}-bit</span>}
                 {block.sizes && <span className="rounded-md border border-ink-600 px-2 py-0.5">{block.sizes.map((s) => `${s}×${s}`).join(' · ')}</span>}
+                {block.element_widths && <span className="rounded-md border border-ink-600 px-2 py-0.5">{block.element_widths.join(' / ')}-bit elements</span>}
               </div>
             )}
           </div>
@@ -84,7 +85,10 @@ export default function Overview({ block }: { block: Block }) {
           <Kpi delay={0.05} icon={<Waves className="size-3.5" />} label="Simulations" value={t.sim_configs.toLocaleString()} sub={`${t.sim_pass.toLocaleString()} configurations pass`} />
           <Kpi delay={0.1} icon={<Cpu className="size-3.5" />} label="Board checks" value={t.board_vectors.toLocaleString()} sub={`${op.ops} in ${t.board_configs} board runs`} />
           <Kpi delay={0.15} icon={<MemoryStick className="size-3.5" />} label="Software checks" value={(t.sw_vectors ?? 0).toLocaleString()} sub={`${op.ops} on the Nios V`} />
-          <Kpi delay={0.2} icon={<ShieldCheck className="size-3.5" />} label="Delay probes" value={t.delay_probes.toLocaleString()} sub="real propagation delays measured" />
+          {t.delay_probes > 0
+            ? <Kpi delay={0.2} icon={<ShieldCheck className="size-3.5" />} label="Delay probes" value={t.delay_probes.toLocaleString()} sub="real propagation delays measured" />
+            : <Kpi delay={0.2} icon={<ShieldCheck className="size-3.5" />} label="Simulation checks" value={(t.sim_vectors ?? 0).toLocaleString()}
+                sub={`${ver.res?.data.units?.sim ?? 'vectors'} checked in Questa`} />}
           <Kpi delay={0.25} icon={<CheckCircle2 className="size-3.5" />} label="Errors" value={errors?.toLocaleString() ?? '—'} sub="across all checks" />
         </div>
       )}

@@ -9,6 +9,8 @@ export interface SummaryRow {
   // divider columns (summary.csv of divider/analysis)
   board_mdivs?: number | null; throughput_mdivs?: number | null; mdivs_per_kle?: number | null
   speedup_vs_c_worst_board?: number | null; sw_worst_cycles?: number | null
+  // matrix columns: n = matrix size, width = element width, signed, pipe_p, gmac_per_s ...
+  n?: number; signed?: number | null; elem_width?: number
   [k: string]: unknown
 }
 
@@ -44,7 +46,7 @@ export interface Headline {
 
 export interface Analysis {
   headline: Headline; options: OptionGroup[]; delay: DelayRow[]
-  metrics?: Metrics | null; default_shown?: string[] | null
+  metrics?: Metrics | null; default_shown?: string[] | null; axis?: 'width' | 'n'
   nios: { le?: number; registers?: number; m9k?: number; fmax_mhz?: number } | null
 }
 

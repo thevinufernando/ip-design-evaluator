@@ -18,7 +18,11 @@ export interface MetricSpec {
 interface Datum { width: number; [k: string]: number | string | null }
 
 /** One metric vs operand width, one line per design (log y). Hollow markers = derived / estimated values. */
-export default function WidthChart({ rows, series, widths, spec }: { rows: SummaryRow[]; series: Series[]; widths: number[]; spec: MetricSpec }) {
+/** The x axis: operand width in bits (default) or, for the matrix block, matrix size N at one element width. */
+export interface XAxisSpec { label: string; fmt: (x: number) => string }
+const BITS: XAxisSpec = { label: 'operand width (bits)', fmt: (w) => `${w}-bit` }
+
+export default function WidthChart({ rows, series, widths, spec, x = BITS }: { rows: SummaryRow[]; series: Series[]; widths: number[]; spec: MetricSpec; x?: XAxisSpec }) {
   const data: Datum[] = widths.map((w) => {
     const d: Datum = { width: w }
     for (const s of series) {
@@ -34,7 +38,7 @@ export default function WidthChart({ rows, series, widths, spec }: { rows: Summa
   const { domain, ticks } = logScale(vals)
 
   const table = {
-    columns: ['design', ...widths.map((w) => `${w}-bit`)],
+    columns: ['design', ...widths.map((w) => x.fmt(w))],
     rows: series.map((s) => [s.label, ...widths.map((w) => {
       const d = data.find((x) => x.width === w)!
       const v = d[s.key] as number | null
@@ -50,14 +54,14 @@ export default function WidthChart({ rows, series, widths, spec }: { rows: Summa
           <LineChart data={data} margin={{ top: 8, right: 16, bottom: 4, left: 4 }}>
             <CartesianGrid stroke={CHART.grid} vertical={false} />
             <XAxis dataKey="width" type="category" tick={{ fill: CHART.textMuted, fontSize: 11 }} axisLine={{ stroke: CHART.grid }}
-              tickLine={false} tickFormatter={(w) => `${w}`} label={{ value: 'operand width (bits)', position: 'insideBottom', offset: -2, fill: CHART.textMuted, fontSize: 10 }} height={34} />
+              tickLine={false} tickFormatter={(w) => `${w}`} label={{ value: x.label, position: 'insideBottom', offset: -2, fill: CHART.textMuted, fontSize: 10 }} height={34} />
             <YAxis scale="log" domain={domain} ticks={ticks} allowDataOverflow tick={{ fill: CHART.textMuted, fontSize: 11 }}
               axisLine={false} tickLine={false} tickFormatter={compact} width={48} />
             {spec.reference && (
               <ReferenceLine y={spec.reference.value} stroke={CHART.reference} strokeDasharray="6 4" strokeWidth={1.5}
                 label={{ value: spec.reference.label, position: 'insideTopRight', fill: CHART.textSecondary, fontSize: 10 }} />
             )}
-            <Tooltip content={<WidthTooltip series={series} unit={spec.unit} />} cursor={{ stroke: CHART.axis, strokeWidth: 1 }} />
+            <Tooltip content={<WidthTooltip series={series} unit={spec.unit} fmt={x.fmt} />} cursor={{ stroke: CHART.axis, strokeWidth: 1 }} />
             {series.map((s) => (
               <Line key={s.key} dataKey={s.key} name={s.label} stroke={s.color} strokeWidth={2} strokeDasharray={s.dashed ? '5 4' : undefined}
                 connectNulls={false} isAnimationActive animationDuration={700} strokeLinecap="round" strokeLinejoin="round"
@@ -76,8 +80,8 @@ export default function WidthChart({ rows, series, widths, spec }: { rows: Summa
   )
 }
 
-function WidthTooltip({ active, payload, label, series, unit }: {
-  active?: boolean; payload?: { dataKey: string; value: number; payload: Datum }[]; label?: number; series: Series[]; unit: string
+function WidthTooltip({ active, payload, label, series, unit, fmt }: {
+  active?: boolean; payload?: { dataKey: string; value: number; payload: Datum }[]; label?: number; series: Series[]; unit: string; fmt: (x: number) => string
 }) {
   if (!active || !payload?.length) return null
   const d = payload[0].payload
@@ -85,7 +89,7 @@ function WidthTooltip({ active, payload, label, series, unit }: {
     .filter((x) => x.v != null).sort((a, b) => (b.v ?? 0) - (a.v ?? 0))
   return (
     <div className="rounded-lg border border-ink-500 bg-ink-950/95 px-3 py-2 text-xs shadow-xl">
-      <div className="mb-1 text-[11px] text-zinc-400">{label}-bit · {unit}</div>
+      <div className="mb-1 text-[11px] text-zinc-400">{label != null ? fmt(label) : ''} · {unit}</div>
       {rows.map(({ s, v, note }) => (
         <div key={s.key} className="flex items-center gap-2 py-0.5">
           <span className="h-0.5 w-3 rounded" style={{ background: s.color }} />

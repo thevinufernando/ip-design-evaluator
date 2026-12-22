@@ -15,9 +15,7 @@ def row(design, width):
 
 def test_blocks_status():
     st = {b["id"]: b["status"] for b in src.blocks()}
-    assert st["multiplier"] == "active"
-    # the divider is being developed in the design project: in_development once a project folder exists
-    assert st["divider"] in ("planned", "in_development", "active") and st["matrix"] in ("planned", "in_development")
+    assert st == {"multiplier": "active", "divider": "active", "matrix": "active"}
 
 
 def test_smallest_design_v2():

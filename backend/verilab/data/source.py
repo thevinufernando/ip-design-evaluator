@@ -18,6 +18,8 @@ from ..config import SOURCE_ROOT
 from .files import SourceFileMissing, parse_config, read_csv, read_json, read_text, rel, resolve
 
 REGISTRY_PATH = Path(__file__).resolve().parents[1] / "registry.json"
+# matrix multipliers: 'sa_3x3_w8_u' = design prefix, N x N, element width W, u(nsigned)/s(igned)
+MAT_NAME = re.compile(r"^(?P<prefix>[a-z0-9_]+?)_(?P<n>\d+)x(?P=n)_w(?P<w>\d+)_(?P<sign>[us])(?:_(?P<suffix>[a-z0-9_]+))?$")
 BOARD_NAME = re.compile(r"^(?P<prefix>[a-z0-9_]+?)_(?P<wa>\d+)x(?P<wb>\d+)_(?P<signs>[us]{2})(?:_(?P<suffix>[a-z0-9_]+))?$")
 SERVABLE = {".svg", ".png", ".jpg", ".jpeg", ".gif", ".md", ".sv", ".svh", ".v", ".c", ".h", ".csv",
             ".json", ".tcl", ".sdc", ".py", ".txt"}
@@ -95,6 +97,10 @@ def _matches(match: dict, row: dict, params: dict) -> bool:
             if row.get("revision") is not None and str(row["revision"]) != v:
                 return False
             continue
+        if v is None:                       # null = the parameter is absent (its default applies)
+            if params.get(k) is not None:
+                return False
+            continue
         if str(params.get(k)) != v:
             return False
     return True
@@ -111,7 +117,14 @@ def design_for_params(block: str, project: str, row: dict, params: dict) -> str 
 
 def parse_board_name(block: str, project: str, name: str) -> dict:
     """'probe_dad_32x32_uu' -> design 'dad', probe True, wa 32, wb 32, signs 'uu'."""
-    m = BOARD_NAME.match(name)
+    mm = MAT_NAME.match(name)
+    if mm:                                   # matrix: wa = wb = element width, n = matrix size
+        w, sg = int(mm["w"]), mm["sign"] == "s"
+        m = {"prefix": mm["prefix"], "wa": w, "wb": w, "signs": mm["sign"] * 2, "suffix": mm["suffix"]}
+        extra = {"n": int(mm["n"])}
+    else:
+        m = BOARD_NAME.match(name)
+        extra = {}
     if not m:
         return {"design": None}
     proj = project_def(block, project)
@@ -126,7 +139,7 @@ def parse_board_name(block: str, project: str, name: str) -> dict:
             break
     return {"design": design, "prefix": prefix, "probe": prefix.startswith("probe"),
             "wa": int(m["wa"]), "wb": int(m["wb"]), "signs": m["signs"],
-            "a_signed": m["signs"][0] == "s", "b_signed": m["signs"][1] == "s", "suffix": m["suffix"]}
+            "a_signed": m["signs"][0] == "s", "b_signed": m["signs"][1] == "s", "suffix": m["suffix"], **extra}
 
 
 # --------------------------------------------------------------------------- blocks
@@ -343,10 +356,22 @@ def verification(block: str) -> dict:
         d["sim_pass"] += r.get("status") == "PASS"
         d["sim_vectors"] += r.get("vectors") or 0
         d["sim_errors"] += r.get("errors") or 0
+    units = block_def(block).get("verification_units") or {}
+    json_count = units.get("board_json_count")        # matrix: products counted in results/board/<name>.json
+
+    def board_count(r: dict) -> int:
+        if json_count:
+            try:
+                return int(board_record(block, r["name"], r["project"]).get(json_count) or 0)
+            except NotFound:
+                return 0
+        return r.get("vectors_checked") or 0
     for r in board:
+        r["_count"] = board_count(r)
         d = per_project.setdefault(r["project"], {})
         d["board_configs"] = d.get("board_configs", 0) + 1
-        d["board_vectors"] = d.get("board_vectors", 0) + (r.get("vectors_checked") or 0)
+        d["board_vectors"] = d.get("board_vectors", 0) + r["_count"]
+        d["board_rows"] = d.get("board_rows", 0) + (r.get("vectors_checked") or 0)
         d["board_errors"] = d.get("board_errors", 0) + (r.get("errors") or 0)
     for r in delay:
         d = per_project.setdefault(r["project"], {})
@@ -357,17 +382,19 @@ def verification(block: str) -> dict:
         "sim_vectors": sum(r.get("vectors") or 0 for r in sims),
         "sim_errors": sum(r.get("errors") or 0 for r in sims),
         "board_configs": len(board),
-        "board_vectors": sum(r.get("vectors_checked") or 0 for r in board),
+        "board_vectors": sum(r["_count"] for r in board),
         "board_errors": sum(r.get("errors") or 0 for r in board),
         "delay_probes": len(delay),
         "delay_fail": sum(r.get("status") != "PASS" for r in delay),
     }
     if block_def(block).get("software_results"):
         sw = software_baseline(block)
-        totals["sw_vectors"] = sum(r.get("vectors") or 0 for r in sw)
+        col = block_def(block)["software_results"].get("count_column", "vectors")
+        totals["sw_vectors"] = sum(r.get(col) or 0 for r in sw)
         totals["sw_errors"] = sum(r.get("errors") or 0 for r in sw)
         totals["sw_routines"] = len(sw)
-    return {"totals": totals, "per_project": per_project}
+    return {"totals": totals, "per_project": per_project,
+            "units": {"sim": units.get("sim", "vectors"), "board": units.get("board", "results"), "sw": units.get("sw", "results")}}
 
 
 # --------------------------------------------------------------------------- software baseline

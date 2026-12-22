@@ -110,6 +110,36 @@
       "title": "Software baseline on Nios V/m (division)",
       "path": "nios-v_software_baseline/report/REPORT.md",
       "block": "divider"
+    },
+    {
+      "id": "matrix",
+      "title": "Matrix multiplier block",
+      "path": "matrix_multiplier/README.md",
+      "block": "matrix"
+    },
+    {
+      "id": "matrix-analysis",
+      "title": "Cross-design analysis (matrix multipliers)",
+      "path": "matrix_multiplier/analysis/ANALYSIS_REPORT.md",
+      "block": "matrix"
+    },
+    {
+      "id": "mat-systolic",
+      "title": "2D systolic array",
+      "path": "matrix_multiplier/2d_systolic_array/report/REPORT.md",
+      "block": "matrix"
+    },
+    {
+      "id": "mat-fused",
+      "title": "Pipelined fused dot-product engine",
+      "path": "matrix_multiplier/pipelined_fused_dot-product_engine/report/REPORT.md",
+      "block": "matrix"
+    },
+    {
+      "id": "software-mat",
+      "title": "Software baseline on Nios V/m (matrix multiplication)",
+      "path": "nios-v_software_baseline/report/REPORT.md",
+      "block": "matrix"
     }
   ],
   "blocks": [
@@ -1402,8 +1432,335 @@
         ],
         "symbol": "×"
       },
-      "projects": [],
-      "designs": []
+      "projects": [
+        {
+          "id": "2d_systolic_array",
+          "folder": "matrix_multiplier/2d_systolic_array",
+          "sweeps": [
+            "quartus_sweep.csv"
+          ],
+          "board_names": [
+            {
+              "prefix": "sa",
+              "design": "sa"
+            }
+          ]
+        },
+        {
+          "id": "pipelined_fused_dot-product_engine",
+          "folder": "matrix_multiplier/pipelined_fused_dot-product_engine",
+          "sweeps": [
+            "quartus_sweep.csv"
+          ],
+          "board_names": [
+            {
+              "prefix": "fd",
+              "design": "fd"
+            }
+          ]
+        }
+      ],
+      "designs": [
+        {
+          "key": "sa",
+          "label": "2D systolic array (A)",
+          "kind": "systolic",
+          "project": "2d_systolic_array",
+          "sweep_match": [
+            {}
+          ],
+          "color": "#257de0",
+          "color_dark": "#338ced",
+          "slot": 1,
+          "principle": "N × N processing elements, each owning one C[i][j]: a Dadda multiplier + accumulator; A flows right, B flows down, every operand reused N times; one matrix every N cycles",
+          "rtl": [
+            "matrix_multiplier/2d_systolic_array/rtl/systolic_mm.sv",
+            "matrix_multiplier/2d_systolic_array/rtl/sa_pe.sv",
+            "matrix_multiplier/2d_systolic_array/rtl/systolic_array.sv"
+          ],
+          "report": "mat-systolic",
+          "explain": [
+            "2. Design under test",
+            "7. Latency and throughput"
+          ],
+          "model": "mat_systolic",
+          "sim": {
+            "module": "systolic_mm",
+            "sim_json": "matrix_multiplier/2d_systolic_array/sim/sim.json",
+            "testbench": "tb_systolic",
+            "params": {},
+            "interface": "matrix"
+          }
+        },
+        {
+          "key": "fd",
+          "label": "Fused dot-product engine (B)",
+          "kind": "dot",
+          "project": "pipelined_fused_dot-product_engine",
+          "sweep_match": [
+            {
+              "P": "3"
+            },
+            {
+              "P": null
+            }
+          ],
+          "color": "#00b894",
+          "color_dark": "#00a888",
+          "principle": "One dot-product unit: the partial products of all N multiplications reduced by one pipelined Dadda tree with a single final adder; one element of C per cycle (3 tree stages per pipeline segment)",
+          "rtl": [
+            "matrix_multiplier/pipelined_fused_dot-product_engine/rtl/fused_dot_mm.sv",
+            "matrix_multiplier/pipelined_fused_dot-product_engine/rtl/fused_dot_core.sv",
+            "matrix_multiplier/pipelined_fused_dot-product_engine/rtl/fused_dot_engine.sv"
+          ],
+          "report": "mat-fused",
+          "explain": [
+            "2. Design under test",
+            "7. Latency and throughput"
+          ],
+          "model": "mat_fused",
+          "pipe_p": 3,
+          "sim": {
+            "module": "fused_dot_mm",
+            "sim_json": "matrix_multiplier/pipelined_fused_dot-product_engine/sim/sim.json",
+            "testbench": "tb_fused",
+            "params": {
+              "P": 3
+            },
+            "interface": "matrix"
+          },
+          "slot": 3
+        },
+        {
+          "key": "fd_p1",
+          "label": "Fused engine, P = 1",
+          "kind": "dot",
+          "project": "pipelined_fused_dot-product_engine",
+          "sweep_match": [
+            {
+              "P": "1"
+            }
+          ],
+          "color": "#8a8a8a",
+          "color_dark": "#8b8b8b",
+          "principle": "One dot-product unit: the partial products of all N multiplications reduced by one pipelined Dadda tree with a single final adder; one element of C per cycle (1 tree stage per pipeline segment)",
+          "rtl": [
+            "matrix_multiplier/pipelined_fused_dot-product_engine/rtl/fused_dot_mm.sv",
+            "matrix_multiplier/pipelined_fused_dot-product_engine/rtl/fused_dot_core.sv",
+            "matrix_multiplier/pipelined_fused_dot-product_engine/rtl/fused_dot_engine.sv"
+          ],
+          "report": "mat-fused",
+          "explain": [
+            "2. Design under test",
+            "7. Latency and throughput",
+            "6.1 Pipeline depth"
+          ],
+          "model": "mat_fused",
+          "pipe_p": 1,
+          "sim": {
+            "module": "fused_dot_mm",
+            "sim_json": "matrix_multiplier/pipelined_fused_dot-product_engine/sim/sim.json",
+            "testbench": "tb_fused",
+            "params": {
+              "P": 1
+            },
+            "interface": "matrix"
+          }
+        },
+        {
+          "key": "fd_p2",
+          "label": "Fused engine, P = 2",
+          "kind": "dot",
+          "project": "pipelined_fused_dot-product_engine",
+          "sweep_match": [
+            {
+              "P": "2"
+            }
+          ],
+          "color": "#8a8a8a",
+          "color_dark": "#8b8b8b",
+          "principle": "One dot-product unit: the partial products of all N multiplications reduced by one pipelined Dadda tree with a single final adder; one element of C per cycle (2 tree stages per pipeline segment)",
+          "rtl": [
+            "matrix_multiplier/pipelined_fused_dot-product_engine/rtl/fused_dot_mm.sv",
+            "matrix_multiplier/pipelined_fused_dot-product_engine/rtl/fused_dot_core.sv",
+            "matrix_multiplier/pipelined_fused_dot-product_engine/rtl/fused_dot_engine.sv"
+          ],
+          "report": "mat-fused",
+          "explain": [
+            "2. Design under test",
+            "7. Latency and throughput",
+            "6.1 Pipeline depth"
+          ],
+          "model": "mat_fused",
+          "pipe_p": 2,
+          "sim": {
+            "module": "fused_dot_mm",
+            "sim_json": "matrix_multiplier/pipelined_fused_dot-product_engine/sim/sim.json",
+            "testbench": "tb_fused",
+            "params": {
+              "P": 2
+            },
+            "interface": "matrix"
+          }
+        },
+        {
+          "key": "fd_p4",
+          "label": "Fused engine, P = 4",
+          "kind": "dot",
+          "project": "pipelined_fused_dot-product_engine",
+          "sweep_match": [
+            {
+              "P": "4"
+            }
+          ],
+          "color": "#8a8a8a",
+          "color_dark": "#8b8b8b",
+          "principle": "One dot-product unit: the partial products of all N multiplications reduced by one pipelined Dadda tree with a single final adder; one element of C per cycle (4 tree stages per pipeline segment)",
+          "rtl": [
+            "matrix_multiplier/pipelined_fused_dot-product_engine/rtl/fused_dot_mm.sv",
+            "matrix_multiplier/pipelined_fused_dot-product_engine/rtl/fused_dot_core.sv",
+            "matrix_multiplier/pipelined_fused_dot-product_engine/rtl/fused_dot_engine.sv"
+          ],
+          "report": "mat-fused",
+          "explain": [
+            "2. Design under test",
+            "7. Latency and throughput",
+            "6.1 Pipeline depth"
+          ],
+          "model": "mat_fused",
+          "pipe_p": 4,
+          "sim": {
+            "module": "fused_dot_mm",
+            "sim_json": "matrix_multiplier/pipelined_fused_dot-product_engine/sim/sim.json",
+            "testbench": "tb_fused",
+            "params": {
+              "P": 4
+            },
+            "interface": "matrix"
+          }
+        },
+        {
+          "key": "fd_p16",
+          "label": "Fused engine, P = 16 (no pipeline)",
+          "kind": "dot",
+          "project": "pipelined_fused_dot-product_engine",
+          "sweep_match": [
+            {
+              "P": "16"
+            }
+          ],
+          "color": "#8a8a8a",
+          "color_dark": "#8b8b8b",
+          "principle": "One dot-product unit: the partial products of all N multiplications reduced by one pipelined Dadda tree with a single final adder; one element of C per cycle (16 tree stages per pipeline segment)",
+          "rtl": [
+            "matrix_multiplier/pipelined_fused_dot-product_engine/rtl/fused_dot_mm.sv",
+            "matrix_multiplier/pipelined_fused_dot-product_engine/rtl/fused_dot_core.sv",
+            "matrix_multiplier/pipelined_fused_dot-product_engine/rtl/fused_dot_engine.sv"
+          ],
+          "report": "mat-fused",
+          "explain": [
+            "2. Design under test",
+            "7. Latency and throughput",
+            "6.1 Pipeline depth"
+          ],
+          "model": "mat_fused",
+          "pipe_p": 16,
+          "sim": {
+            "module": "fused_dot_mm",
+            "sim_json": "matrix_multiplier/pipelined_fused_dot-product_engine/sim/sim.json",
+            "testbench": "tb_fused",
+            "params": {
+              "P": 16
+            },
+            "interface": "matrix"
+          }
+        },
+        {
+          "key": "mm_sw",
+          "label": "Software: optimised C",
+          "kind": "sw",
+          "project": null,
+          "sw_impl": "mm",
+          "color": "#191919",
+          "color_dark": "#e4e4e7",
+          "principle": "Optimised C on Nios V/m (RV32I, no multiply instruction): one function per size, unrolled dot products, every product a libgcc __mulsi3 call",
+          "rtl": [],
+          "sources": [
+            "nios-v_software_baseline/sw/src_mat/mat_sw.c"
+          ],
+          "report": "software-mat",
+          "explain": [
+            "2.4 Software — matrix multiplication",
+            "8. Software results — matrix multiplication"
+          ],
+          "model": null
+        },
+        {
+          "key": "mmn_sw",
+          "label": "Software: straightforward C",
+          "kind": "sw",
+          "project": null,
+          "sw_impl": "mmn",
+          "color": "#666666",
+          "color_dark": "#a1a1aa",
+          "principle": "The usual i-j-k triple loop with 64-bit products (__muldi3), N at run time",
+          "rtl": [],
+          "sources": [
+            "nios-v_software_baseline/sw/src_mat/mat_sw.c"
+          ],
+          "report": "software-mat",
+          "explain": [
+            "2.4 Software — matrix multiplication",
+            "8. Software results — matrix multiplication"
+          ],
+          "model": null
+        }
+      ],
+      "element_widths": [
+        8,
+        16
+      ],
+      "axis": "n",
+      "metrics": {
+        "board_throughput": "board_mmat_per_s",
+        "throughput": "mmat_per_s",
+        "per_kle": "gmac_per_s_per_kle",
+        "op": "matrix product",
+        "ops": "matrix products",
+        "symbol": "×",
+        "outputs": [
+          "C"
+        ]
+      },
+      "software_results": {
+        "baseline": "sw_mat_baseline.csv",
+        "raw": "sw_mat_raw.csv",
+        "vs_hw": "sw_mat_vs_hw.csv",
+        "bench": "mat",
+        "src_dir": "sw/src_mat",
+        "source": "mat_sw.c",
+        "header": "mat_sw.h",
+        "ref_dis": "sw/build_mat/app.dis",
+        "prefix_hand": "mmn",
+        "nop": "mm_nop",
+        "count_column": "matrices",
+        "main": "verilab_mat.c"
+      },
+      "default_shown": [
+        "sa",
+        "fd",
+        "mm_sw"
+      ],
+      "dut_code": 3,
+      "sim_template": "matrix",
+      "readme": "matrix_multiplier/README.md",
+      "speedup_scope": "board",
+      "verification_units": {
+        "sim": "rows of C",
+        "board": "matrix products",
+        "board_json_count": "matrices_checked",
+        "sw": "matrix products"
+      }
     }
   ]
 }

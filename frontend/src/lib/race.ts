@@ -12,15 +12,16 @@ export interface RaceStored {
 export interface RaceTargetPlan { ok: boolean; plan?: (BoardPlan & Record<string, unknown>) | null; error?: ErrorInfo }
 
 export interface RaceLane {
-  design: string; label: string; kind: 'comb' | 'seq' | 'pipe' | 'mdiv' | 'sw'; color: string; width: number
+  design: string; label: string; kind: 'comb' | 'seq' | 'pipe' | 'mdiv' | 'systolic' | 'dot' | 'sw'; color: string; width: number
+  n?: number                         // matrix: N (width = element width)
   routine?: string
   stored: RaceStored | null
   targets: Partial<Record<RaceTarget, RaceTargetPlan>>
 }
 
 export interface RacePlan {
-  block?: string; symbol?: string; jobs?: Record<RaceTarget, string>
-  a: string; b: string; width: number; signed: boolean; targets: RaceTarget[]
+  block?: string; symbol?: string; jobs?: Record<RaceTarget, string>; n?: number
+  a: string | string[][]; b: string | string[][]; width: number; signed: boolean; targets: RaceTarget[]
   lanes: RaceLane[]; nios: RaceTargetPlan | null; clock_mhz: number
 }
 

@@ -28,6 +28,9 @@ function fmtTime(cycles: number, mhz: number): string {
   return ns < 1000 ? `${ns.toLocaleString(undefined, { maximumFractionDigits: 0 })} ns` : `${(ns / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })} µs`
 }
 
+/** 'W×W' for scalar blocks, 'N×N×W' for matrices. */
+const cfg = (l: { width: number; n?: number }) => (l.n ? `${l.n}×${l.n}×${l.width}` : `${l.width}×${l.width}`)
+
 function laneState(lane: RaceLane, ids: Record<string, string>, byId: Map<string, Job>): LaneState {
   const get = (t: string) => (ids[`${lane.design}:${t}`] ? byId.get(ids[`${lane.design}:${t}`]) ?? null : null)
   const st: LaneState = { lane, value: null, source: null, note: '', pending: false, running: false, failed: null, correct: null }
@@ -52,11 +55,11 @@ function laneState(lane: RaceLane, ids: Record<string, string>, byId: Map<string
     const b = st.board.result
     st.value = b.latency_cycles
     st.source = 'live-board'
-    st.note = `${b.build.name}${b.build.wa !== lane.width || b.build.wb !== lane.width ? ` (${b.build.wa}×${b.build.wb} build)` : ''}`
+    st.note = `${b.build.name}${!lane.n && (b.build.wa !== lane.width || b.build.wb !== lane.width) ? ` (${b.build.wa}×${b.build.wb} build)` : ''}`
   } else if ((!lane.targets.board || boardBlocked) && st.sim?.result?.latency_cycles != null) {
     st.value = st.sim.result.latency_cycles                          // sequential: clock cycles counted in the simulation
     st.source = 'live-sim'
-    st.note = `cycles in the RTL simulation (${lane.width}×${lane.width})`
+    st.note = `cycles in the RTL simulation (${cfg(lane)})`
   } else if (lane.stored?.board_latency_cycles != null) {
     // No live cycle count for this lane. Show the stored board latency at the operand width, marked STORED:
     //  - the board cannot run it for these operands (no build fits) or its board run failed, or
@@ -67,8 +70,8 @@ function laneState(lane: RaceLane, ids: Record<string, string>, byId: Map<string
       st.source = 'stored'
       const how = lane.stored.board_source === 'formula' ? 'derived from the latency formula' : 'measured on the board'
       st.note = combSimOnly
-        ? `combinational: no clock in the RTL simulation · stored ${lane.width}×${lane.width} latency, ${how}`
-        : `stored ${lane.width}×${lane.width} latency, ${how}`
+        ? `combinational: no clock in the RTL simulation · stored ${cfg(lane)} latency, ${how}`
+        : `stored ${cfg(lane)} latency, ${how}`
     }
   }
   if (bj && bj.state === 'failed') st.failed = bj.error?.title ?? 'failed'
@@ -103,8 +106,8 @@ export default function RaceView({ plan, ids, jobs }: { plan: RacePlan; ids: Rec
     <div className="rounded-xl border border-ink-600 bg-ink-900/50 p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400">
         <span>
-          Latency of <span className="font-mono text-zinc-200">{plan.a} {plan.symbol ?? op.symbol} {plan.b}</span> in clock cycles at {mhz} MHz
-          <span className="text-zinc-600"> · log scale · {plan.width}-bit {plan.signed ? 'signed' : 'unsigned'}</span>
+          Latency of <span className="font-mono text-zinc-200">{plan.n ? `A × B (${plan.n}×${plan.n} matrices)` : `${plan.a} ${plan.symbol ?? op.symbol} ${plan.b}`}</span> in clock cycles at {mhz} MHz
+          <span className="text-zinc-600"> · log scale · {plan.width}-bit {plan.n ? 'elements' : ''} {plan.signed ? 'signed' : 'unsigned'}</span>
         </span>
         <button onClick={() => setReplay((r) => r + 1)} disabled={!allDone}
           className="flex items-center gap-1.5 rounded-md border border-ink-600 px-2 py-1 text-zinc-300 hover:border-lab-600 hover:text-lab-300 disabled:opacity-40">
@@ -141,7 +144,7 @@ export default function RaceView({ plan, ids, jobs }: { plan: RacePlan; ids: Rec
                 </span>
                 <div className="relative h-7 rounded-md bg-ink-950/70">
                   {stored != null && s.source !== 'stored' && (
-                    <span title={`stored at ${s.lane.width} bits: ${stored} cycles (${s.lane.stored?.board_source === 'formula' ? 'derived' : 'measured'})`}
+                    <span title={`stored at ${cfg(s.lane)}: ${stored} cycles (${s.lane.stored?.board_source === 'formula' ? 'derived' : 'measured'})`}
                       className="absolute inset-y-0.5 w-0.5 rounded bg-zinc-400/70" style={{ left: `${pos(stored) * 100}%` }} />
                   )}
                   {s.value != null && (
@@ -176,7 +179,7 @@ export default function RaceView({ plan, ids, jobs }: { plan: RacePlan; ids: Rec
                     : s.source && <span className="rounded border border-lab-700/60 px-1 text-[9px] font-semibold text-lab-400">LIVE</span>}
                   <span className="truncate text-zinc-500">{s.note}</span>
                   {s.sim?.result && (
-                    <span className="shrink-0 text-mint-400" title={`Questa at ${s.lane.width}×${s.lane.width}: ${op.result} correct${s.sim.result.latency_cycles != null ? `, ${s.sim.result.latency_cycles} cycles` : ''}`}>
+                    <span className="shrink-0 text-mint-400" title={`Questa at ${cfg(s.lane)}: ${op.result} correct${s.sim.result.latency_cycles != null ? `, ${s.sim.result.latency_cycles} cycles` : ''}`}>
                       sim ✓{s.sim.result.latency_cycles != null && s.source === 'live-board' && s.sim.result.latency_cycles !== s.value ? ` ${s.sim.result.latency_cycles} cyc` : ''}
                     </span>
                   )}
@@ -199,11 +202,14 @@ export default function RaceView({ plan, ids, jobs }: { plan: RacePlan; ids: Rec
         </motion.div>
       )}
       <p className="mt-3 text-[11px] text-zinc-600">
+        {plan.n ? <>Bars: live latency on the board (first k-slice in → last row of C) or net cycles on the Nios V (software). The grey tick is the
+        stored value at {plan.n}×{plan.n}×{plan.width}; a dashed bar is a design that cannot run live for these matrices, shown with its stored value;
+        designs without a board build (pipeline-depth variants) race on the simulator's cycle count.</> : <>
         Bars: live latency on the board (hardware) or net cycles on the Nios V (software). The grey tick is the stored value at
         {' '}{plan.width} bits; a dashed bar is a design that cannot run live for these operands, shown with its stored value.
         Without the board, a combinational design has no clock in the RTL simulation: its lane shows the stored board latency
         (STORED) and “sim ✓” confirms the simulated {op.result}. A sequential design measured on a wider board build needs more cycles than at {plan.width} bits: its
-        {' '}{plan.width}×{plan.width} cycle count from the simulator is shown next to it (“sim ✓ N cyc”).
+        {' '}{plan.width}×{plan.width} cycle count from the simulator is shown next to it (“sim ✓ N cyc”).</>}
       </p>
     </div>
   )

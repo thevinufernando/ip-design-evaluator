@@ -4,7 +4,7 @@ import { useStored } from '../../lib/useStored'
 import BlockStatusPanel from './BlockStatusPanel'
 
 interface Row { sim_configs?: number; sim_pass?: number; sim_vectors?: number; sim_errors?: number; board_configs?: number; board_vectors?: number; board_errors?: number; delay_probes?: number }
-interface Ver { totals: Row & { sw_vectors?: number; sw_errors?: number }; per_project: Record<string, Row> }
+interface Ver { totals: Row & { sw_vectors?: number; sw_errors?: number }; per_project: Record<string, Row>; units?: { sim: string; board: string; sw: string } }
 
 const n = (v?: number) => (v == null ? '—' : v.toLocaleString())
 
@@ -23,7 +23,7 @@ export default function VerificationSection({ block }: { block: Block }) {
           <tr>
             <th className="px-4 py-2.5 font-medium">Project</th>
             <th className="px-4 py-2.5 text-right font-medium">Sim configs (pass)</th>
-            <th className="px-4 py-2.5 text-right font-medium">Sim vectors</th>
+            <th className="px-4 py-2.5 text-right font-medium">Sim {v.units?.sim ?? 'vectors'}</th>
             <th className="px-4 py-2.5 text-right font-medium">Board runs</th>
             <th className="px-4 py-2.5 text-right font-medium">Board {blockOp(block.id).ops}</th>
             <th className="px-4 py-2.5 text-right font-medium">Delay probes</th>

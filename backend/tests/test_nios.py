@@ -90,3 +90,44 @@ def test_real_nios_run_matches_stored_vector():
     assert j.state == "done", j.error
     for r in j.result["routines"]:
         assert r["match"] and r["stored_same_vector"]["equal"]
+
+
+def _struct_offsets(c: str) -> tuple[dict, int, dict]:
+    body = re.sub(r"/\*.*?\*/", "", re.search(r"typedef struct \{(.*?)\} vl_mbox_t;", c, re.S)[1], flags=re.S)
+    consts = {k: int(v) for k, v in re.findall(r"#define (VL_\w+)\s+(\d+)", c)}
+    offs, pos = {}, 0
+    for decl in re.findall(r"uint32_t\s+([^;]+);", body):
+        for name, dims in re.findall(r"(\w+)((?:\[[\w\s*]+\])*)", decl):
+            n = 1
+            for d in re.findall(r"\[([\w\s*]+)\]", dims):
+                for f in d.split("*"):
+                    f = f.strip()
+                    n *= consts[f] if f in consts else int(f)
+            offs[name] = pos
+            pos += n
+    return offs, pos, consts
+
+
+def test_matrix_mailbox_and_routine_table_match_the_c_program():
+    c = nios.MAT_C.read_text()
+    offs, pos, consts = _struct_offsets(c)
+    o = nios.MAT_MB
+    assert offs == {"magic": o["magic"], "status": o["status"], "n_routines": o["nrout"], "routine": o["rout"], "repeat": o["repeat"],
+                    "n": o["n"], "w": o["w"], "sgn": o["sgn"], "a": o["a"], "b": o["b"], "cal": o["cal"], "caln": o["caln"],
+                    "cyc": o["cyc"], "c": o["c"]}
+    assert pos == o["words"] and consts["VL_MAXE"] == o["maxe"]
+    assert int(re.search(r"VL_MAGIC\s+0x([0-9A-Fa-f]+)u", c)[1], 16) == nios.MAT_MAGIC
+    opt = re.findall(r"\{ (mm_[us]\d+_\d), (\d), (\d+), ([01]) \}", c)
+    naive = re.findall(r"\{ (mmn_[us]\d+), (\d+), ([01]) \}", c)
+    assert [x[0] for x in opt] + [x[0] for x in naive] == nios.MAT_ROUTINES
+    assert all(f"mm_{'s' if s == '1' else 'u'}{w}_{n}" == nm for nm, n, w, s in opt)
+
+
+def test_matrix_plan_and_request():
+    p = nios.plan_matrix({"n": 3, "a": [["-1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"]], "b": [["1", "0", "0"], ["0", "1", "0"], ["0", "0", "1"]]})
+    assert (p["w"], p["signed"], p["routines"]) == (8, True, ["mm_s8_3", "mmn_s8_3"])
+    assert p["expected"]["c"][0] == ["-1", "2", "3"] and p["stored"]["mm_s8_3"]["cal_cycles"] == 18
+    words = nios._mat_request(p)
+    assert len(words) == nios.MAT_MB["b"] + nios.MAT_MB["maxe"] - nios.MAT_MB["nrout"]
+    assert nios.MAT_ROUTINES[words[1]] == "mm_s8_3" and nios.MAT_ROUTINES[words[2]] == "mmn_s8"
+    assert words[4:7] == [3, 8, 1] and words[7] == 0xFF                       # A[0][0] = -1 as an 8-bit pattern

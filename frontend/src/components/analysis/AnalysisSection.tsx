@@ -8,7 +8,7 @@ import { useStored } from '../../lib/useStored'
 import ErrorCard from '../ErrorCard'
 import BlockStatusPanel from '../shell/BlockStatusPanel'
 import DelayPanel from './DelayPanel'
-import KpiRow from './KpiRow'
+import KpiRow, { MatrixKpis, type MatrixHeadline } from './KpiRow'
 import OptionsPanel from './OptionsPanel'
 import ParetoChart from './ParetoChart'
 import SpeedupBars from './SpeedupBars'
@@ -40,7 +40,8 @@ export default function AnalysisSection({ block }: { block: Block }) {
   const an = useStored<Analysis>(active ? `/api/blocks/${block.id}/analysis` : null)
   const des = useStored<Design[]>(active ? `/api/blocks/${block.id}/designs` : null)
   const [view, setView] = useState<PerfView>('board')
-  const [width, setWidth] = useState(32)
+  const [widthPick, setWidth] = useState<number | null>(null)
+  const [ew, setEw] = useState(8)                                      // matrix: element width shown
   const [picked, setShown] = useState<Set<string> | null>(null)          // null = the block's default set
   const defaults = an.res?.data.default_shown ?? DEFAULT_SHOWN
   const shown = picked ?? new Set(defaults)
@@ -48,9 +49,26 @@ export default function AnalysisSection({ block }: { block: Block }) {
   const met = an.res?.data.metrics
   const num = (r: SummaryRow, k: string | undefined) => (k && typeof r[k] === 'number' ? (r[k] as number) : null)
 
-  const rows = useMemo(() => sum.res?.data ?? [], [sum.res])
+  const matrix = an.res?.data.axis === 'n'
+  // Matrix block: the x axis is the matrix size N at one element width (unsigned, as the block's analysis report
+  // compares); speed-ups over the optimised C are derived here from the stored cycles (software ÷ hardware).
+  const rows = useMemo(() => {
+    const raw = sum.res?.data ?? []
+    if (!matrix) return raw
+    const sel = raw.filter((r) => r.width === ew && !r.signed)
+    const sw = (n: number) => sel.find((x) => x.design === 'mm_sw' && x.n === n)
+    return sel.map((r) => {
+      const s = sw(r.n as number)
+      return { ...r, width: r.n as number, elem_width: r.width,
+        speedup_vs_c_board: r.kind !== 'sw' && s?.board_latency_cycles && r.board_latency_cycles ? s.board_latency_cycles / r.board_latency_cycles : null,
+        speedup_vs_c_time: r.kind !== 'sw' && s?.latency_ns && r.latency_ns ? s.latency_ns / r.latency_ns : null }
+    })
+  }, [sum.res, matrix, ew])
   const designs = des.res?.data ?? []
   const widths = useMemo(() => [...new Set(rows.map((r) => r.width))].sort((a, b) => a - b), [rows])
+  const width = widthPick != null && widths.includes(widthPick) ? widthPick : widths.includes(32) ? 32 : widths[widths.length - 1]
+  const xAxis = matrix ? { label: `matrix size N (N × N × ${ew}-bit elements, unsigned)`, fmt: (n: number) => `${n}×${n}` } : undefined
+  const at = matrix ? `${width}×${width}×${ew}` : undefined
   const colors = Object.fromEntries(designs.map((d) => [d.key, d.color]))
   const labels = Object.fromEntries(designs.map((d) => [d.key, d.label]))
   // coloured series in palette-slot order (the order validated on the dark surface), then the neutral ones
@@ -75,15 +93,15 @@ export default function AnalysisSection({ block }: { block: Block }) {
       reference: { value: 50, label: 'board clock 50 MHz' },
       footnote: 'Static timing analysis (a worst-case bound, not a measurement). Software lines: the Nios V/m system clock.' },
     board
-      ? { title: 'Latency on the board', unit: 'clock cycles at 50 MHz, operand capture to result · log scale', value: (r) => r.board_latency_cycles, note: derived,
+      ? { title: 'Latency on the board', unit: `clock cycles at 50 MHz, ${matrix ? 'first k-slice in to last row of C' : 'operand capture to result'} · log scale`, value: (r) => r.board_latency_cycles, note: derived,
           footnote: `Measured with the on-board bench; hollow markers are widths not run on the board (latency formula of the design). Software: mean cycles per ${one}.` }
       : { title: 'Latency at each design’s own Fmax', unit: `ns per ${one} · log scale`, value: (r) => r.latency_ns,
           footnote: 'Combinational: one period 1/Fmax; clocked designs: their latency in periods; software: cycles at the Nios’ 70.2 MHz (ANALYSIS_REPORT §3).' },
     board
       ? { title: 'Throughput on the board', unit: `million ${ops} per second at 50 MHz · log scale`, value: (r) => num(r, met?.board_throughput ?? 'board_mops'), note: derived,
-          footnote: '50 MHz divided by the initiation interval measured on the board.' }
+          footnote: matrix ? '50 MHz divided by the matrix interval measured on the board (a new matrix every II cycles).' : '50 MHz divided by the initiation interval measured on the board.' }
       : { title: 'Throughput at each design’s own Fmax', unit: `million ${ops} per second · log scale`, value: (r) => num(r, met?.throughput ?? 'throughput_mops'),
-          footnote: `Combinational and pipelined: Fmax (a new ${one} every cycle); sequential: Fmax / initiation interval.` },
+          footnote: matrix ? 'Fmax divided by the matrix interval (systolic array: N cycles; fused engine: N² cycles).' : `Combinational and pipelined: Fmax (a new ${one} every cycle); sequential: Fmax / initiation interval.` },
   ]
   const areaTime: MetricSpec = { title: 'Area × time', unit: 'LEs × latency in ns at own Fmax · lower is better · log scale', value: (r) => r.area_time_le_ns,
     footnote: `Cost of one ${one} in silicon-time: small-and-slow and big-and-fast designs meet here.` }
@@ -93,8 +111,10 @@ export default function AnalysisSection({ block }: { block: Block }) {
       {/* one filter row: scopes everything below */}
       <div className="sticky top-[6.6rem] z-20 -mx-1 flex items-center gap-x-5 rounded-xl border border-ink-600 bg-ink-950/90 px-3 py-2 backdrop-blur">
         <Seg label="Performance" value={view} onChange={setView} options={[['board', 'On the board · 50 MHz'], ['own', 'At own Fmax']]} />
-        <Seg label="Width" value={String(width) as `${number}`} onChange={(v) => setWidth(Number(v))}
-          options={widths.map((w) => [String(w) as `${number}`, `${w}`])} />
+        <Seg label={matrix ? 'Size' : 'Width'} value={String(width) as `${number}`} onChange={(v) => setWidth(Number(v))}
+          options={widths.map((w) => [String(w) as `${number}`, matrix ? `${w}×${w}` : `${w}`])} />
+        {matrix && <Seg label="Elements" value={String(ew) as `${number}`} onChange={(v) => setEw(Number(v))}
+          options={[['8', '8-bit'], ['16', '16-bit']]} />}
         <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto whitespace-nowrap pb-0.5 [scrollbar-width:thin]">
           <span className="text-[11px] text-zinc-500">Designs</span>
           {designs.map((d) => {
@@ -112,23 +132,24 @@ export default function AnalysisSection({ block }: { block: Block }) {
         </div>
       </div>
 
-      <KpiRow h={h} op={op} />
+      {matrix ? <MatrixKpis h={h as unknown as MatrixHeadline} /> : <KpiRow h={h} op={op} />}
 
       <div className="grid gap-4 lg:grid-cols-2">
-        {specs.map((s) => <WidthChart key={s.title} rows={rows} series={series} widths={widths} spec={s} />)}
+        {specs.map((s) => <WidthChart key={s.title} rows={rows} series={series} widths={widths} spec={s} x={xAxis} />)}
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <ParetoChart rows={rows} width={width} view={view} labels={labels} />
-        <SpeedupBars rows={rows} width={width} view={view} labels={labels} compiler={op.id === 'divider' ? 'compiler / %' : 'compiler *'} unit={one} />
+        <ParetoChart rows={rows} width={width} view={view} labels={labels} at={at} />
+        <SpeedupBars rows={rows} width={width} view={view} labels={labels} unit={one} at={at} derived={matrix}
+          compiler={matrix ? 'optimised C' : op.id === 'divider' ? 'compiler / %' : 'compiler *'} swKey={matrix ? 'mm_sw' : 'c_sw'} />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <WidthChart rows={rows} series={series} widths={widths} spec={areaTime} />
-        <OptionsPanel groups={an.res!.data.options} colors={colors} />
+        <WidthChart rows={rows} series={series} widths={widths} spec={areaTime} x={xAxis} />
+        <OptionsPanel groups={an.res!.data.options} colors={colors} matrix={matrix} />
       </div>
 
-      <DelayPanel block={block.id} delay={an.res!.data.delay} labels={labels} colors={colors} />
+      {an.res!.data.delay.length > 0 && <DelayPanel block={block.id} delay={an.res!.data.delay} labels={labels} colors={colors} />}
     </div>
   )
 }

@@ -3,7 +3,7 @@ import type { Bits } from './live'
 /** What a block computes, for the live forms, result cards and race (backend: verilab/live/ops.py). */
 export interface BlockOp {
   id: string
-  verb: 'multiply' | 'divide'
+  verb: 'multiply' | 'divide' | 'matmul'
   symbol: string
   names: [string, string]             // operand names ('A', 'B' / 'Dividend', 'Divisor')
   short: [string, string]             // in formulas ('A', 'B' / 'N', 'D')
@@ -33,6 +33,12 @@ const OPS: Record<string, BlockOp> = {
     raceDefault: ['ct', 'rest', 'nrst', 'r2', 'p1', 'nrt', 'gss'],
     kindLabel: { comb: 'combinational', seq: 'sequential', pipe: 'pipelined', mdiv: 'multiplicative' },
   },
+  matrix: {
+    id: 'matrix', verb: 'matmul', symbol: '×', names: ['A', 'B'], short: ['A', 'B'], op: 'matrix product', ops: 'matrix products',
+    result: 'matrix product', sharedSign: true, defaults: { design: 'sa', a: '', b: '' },
+    swRoutines: 'optimised C and the straightforward i-j-k loop', noInstr: 'multiply', hand: 'mmn_sw',
+    raceDefault: ['sa', 'fd'], kindLabel: { systolic: 'systolic array', dot: 'dot-product engine' },
+  },
 }
 
 export const blockOp = (id: string | undefined): BlockOp => OPS[id ?? ''] ?? OPS.multiplier
@@ -43,7 +49,7 @@ export const jobKind = (target: 'board' | 'sim' | 'nios', id: string | undefined
 
 /** The target of a live job kind ('board.divide' -> 'board'), or null for other jobs. */
 export function liveTarget(kind: string): 'board' | 'sim' | 'nios' | null {
-  const m = /^(board|sim|nios)\.(multiply|divide)$/.exec(kind)
+  const m = /^(board|sim|nios)\.(multiply|divide|matmul)$/.exec(kind)
   return m ? (m[1] as 'board' | 'sim' | 'nios') : null
 }
 

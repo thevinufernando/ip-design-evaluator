@@ -79,3 +79,48 @@ def plan(params: dict) -> dict:
     return {"block": block, "symbol": o.symbol, "jobs": {t: f"{t}.{verb}" for t in TARGETS},
             "a": str(a), "b": str(b), "width": w, "signed": signed, "targets": targets, "lanes": lanes,
             "nios": software, "clock_mhz": src.registry()["device"]["clock_mhz"]}
+
+
+def plan_matrix(params: dict) -> dict:
+    """Race of one matrix pair (same N, elements and width for every lane). Hardware lanes per design
+    (board and/or Questa), software lanes mm_sw / mmn_sw from one Nios job; stored row at N x N x W."""
+    from . import matrix as M
+    q = M.parse(params)
+    n, w, sg = q["n"], q["w"], q["signed"]
+    targets = [t for t in params.get("targets") or [] if t in TARGETS]
+    if not targets:
+        raise JobError("bad_input", "Choose at least one target (board, simulator or Nios V)")
+    all_designs = {d["key"]: d for d in src.designs("matrix")}
+    keys = [k for k in params.get("designs") or [] if k in all_designs]
+    if not keys and "nios" not in targets:
+        raise JobError("bad_input", "Choose at least one design")
+    summary = {(r["design"], r["n"], r["width"], int(r.get("signed") or 0)): r for r in src.summary("matrix")}
+    stored_keys = STORED_KEYS + ("board_mmat_per_s", "mmat_per_s", "gmac_per_s")
+    common = {"n": n, "a": params.get("a"), "b": params.get("b"), "signed": params.get("signed"), "width": params.get("width")}
+    lanes = []
+    for k in keys:
+        d = all_designs[k]
+        if d["kind"] == "sw":
+            continue
+        s = summary.get((k, n, w, int(sg)))
+        lane = {"design": k, "label": d["label"], "kind": d["kind"], "color": d.get("color"), "width": w, "n": n,
+                "stored": {x: s.get(x) for x in stored_keys} if s else None, "targets": {}}
+        if "board" in targets:
+            lane["targets"]["board"] = _try(M.board_plan, {**common, "design": k, "burst": params.get("burst", False)})
+        if "sim" in targets:
+            lane["targets"]["sim"] = _try(M.sim_plan, {**common, "design": k, "trace": False})
+        lanes.append(lane)
+    software = None
+    if "nios" in targets:
+        software = _try(nios.plan_matrix, common)
+        if software["ok"]:
+            for name in software["plan"]["routines"]:
+                key = f"{name.split('_')[0]}_sw"          # mm_s8_3 -> mm_sw, mmn_s8_3 -> mmn_sw
+                s = summary.get((key, n, w, int(sg)))
+                d = all_designs.get(key, {})
+                lanes.append({"design": key, "label": d.get("label", name), "kind": "sw", "color": d.get("color"),
+                              "routine": name, "width": w, "n": n, "stored": {x: s.get(x) for x in stored_keys} if s else None,
+                              "targets": {"nios": {"ok": True, "plan": None}}})
+    return {"block": "matrix", "symbol": "×", "jobs": {"board": "board.matmul", "sim": "sim.matmul", "nios": "nios.matmul"},
+            "a": q["a"], "b": q["b"], "n": n, "width": w, "signed": sg, "targets": targets, "lanes": lanes,
+            "nios": software, "clock_mhz": src.registry()["device"]["clock_mhz"]}

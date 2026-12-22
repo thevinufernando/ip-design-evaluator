@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from .jobs import JobError
-from .live import board, nios, race, reference, sim
+from .live import board, matrix, nios, race, reference, sim
 from .live.fpga import board_state
 
 router = APIRouter(prefix="/api/live", tags=["live"])
@@ -160,5 +160,48 @@ def race_plan(req: RaceRequest) -> dict:
     stored reference latency at the operand width."""
     try:
         return race.plan(req.model_dump())
+    except JobError as e:
+        raise _err(e) from e
+
+
+# --------------------------------------------------------------------------- matrix multiplier
+class MatrixRunRequest(BaseModel):
+    n: int
+    a: list[list[str | int]]
+    b: list[list[str | int]]
+    design: str | None = None
+    signed: bool | None = None
+    width: int | None = None
+    designs: list[str] = []
+    targets: list[str] = ["board"]
+    burst: bool = False
+
+
+@router.get("/matrix/board/builds")
+def matrix_builds(design: str) -> dict:
+    try:
+        return {"origin": "stored", "design": design, "block": "matrix", "data": matrix.runnable_builds(design)}
+    except JobError as e:
+        raise _err(e) from e
+
+
+@router.post("/matrix/{target}/plan")
+def matrix_plan(target: str, req: MatrixRunRequest) -> dict:
+    """Dry run of a matrix product on the board, in Questa, on the Nios V, or a race of several designs."""
+    fn = {"board": matrix.board_plan, "sim": matrix.sim_plan, "nios": nios.plan_matrix, "race": race.plan_matrix}.get(target)
+    if fn is None:
+        raise HTTPException(404, {"code": "not_found", "message": f"unknown target '{target}'"})
+    try:
+        return fn(req.model_dump())
+    except JobError as e:
+        raise _err(e) from e
+
+
+@router.get("/matrix/testbench")
+def matrix_testbench(design: str) -> dict:
+    try:
+        d = matrix._design(design)
+        return {"design": design, "block": "matrix", "testbench": matrix.testbench(d),
+                "sources": [str(f.relative_to(sim.SOURCE_ROOT)).replace("\\", "/") for f in sim._sources(d)]}
     except JobError as e:
         raise _err(e) from e

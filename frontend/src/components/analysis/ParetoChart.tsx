@@ -10,7 +10,8 @@ interface Pt { design: string; label: string; color: string; le: number; lat: nu
  * as a step line; designs on it are filled in their colour, dominated ones hollow grey. Every point is
  * named, so identity never rests on colour alone (scatter forms cap categorical colour at three).
  */
-export default function ParetoChart({ rows, width, view, labels }: { rows: SummaryRow[]; width: number; view: PerfView; labels: Record<string, string> }) {
+export default function ParetoChart({ rows, width, view, labels, at }: { rows: SummaryRow[]; width: number; view: PerfView; labels: Record<string, string>; at?: string }) {
+  const where = at ?? `${width} bits`
   const lat = (r: SummaryRow) => (view === 'board' ? r.board_latency_cycles : r.latency_ns)
   const pts: Pt[] = rows
     .filter((r) => r.width === width && r.kind !== 'sw' && r.fit !== 0 && r.le && lat(r))
@@ -63,12 +64,12 @@ export default function ParetoChart({ rows, width, view, labels }: { rows: Summa
   const unit = view === 'board' ? 'cycles at 50 MHz' : 'ns at each design’s own Fmax'
 
   return (
-    <ChartCard title={`Area vs latency at ${width} bits (Pareto front)`} subtitle={`LEs × latency in ${unit} · log–log · lower-left is better`}
+    <ChartCard title={`Area vs latency at ${where} (Pareto front)`} subtitle={`LEs × latency in ${unit} · log–log · lower-left is better`}
       table={{
         columns: ['design', 'LEs', `latency (${view === 'board' ? 'cycles' : 'ns'})`, 'Fmax (MHz)', 'on the front'],
         rows: sorted.map((p) => [p.label, full(p.le), `${full(p.lat)}${p.note ? ' *' : ''}`, full(p.fmax), p.front ? 'yes' : 'no']),
       }}
-      footnote={<>Front: no other design at {width} bits is both smaller and faster. {view === 'board' && pts.some((p) => p.note) && 'Hollow-ring points marked * use the latency formula of the design (not run on the board at this width).'}</>}>
+      footnote={<>Front: no other design at {where} is both smaller and faster. {view === 'board' && pts.some((p) => p.note) && 'Hollow-ring points marked * use the latency formula of the design (not run on the board at this width).'}</>}>
       <div className="h-80">
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart margin={{ top: 12, right: 24, bottom: 8, left: 4 }}>

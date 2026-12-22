@@ -267,18 +267,19 @@ def _questa_error(out: str, what: str) -> JobError:
     return JobError(f"{what}_failed", f"Questa {what} failed: {msg[:300]}", "See the job log for the full tool output")
 
 
-def _library(ctx: JobContext, d: dict, tb_text: str) -> tuple[Path, bool, float]:
+def _library(ctx: JobContext, d: dict, tb_text: str, block: str = "multiplier") -> tuple[Path, bool, float]:
     """(library dir, freshly compiled?, compile seconds). Recompiled when a source or the testbench changes."""
     files = _sources(d)
     h = hashlib.sha1(tb_text.encode())
     for f in files:
         st = f.stat()
         h.update(f"{f}|{st.st_mtime_ns}|{st.st_size}".encode())
-    lib = assert_writable(LIB_DIR / f"{d['key']}_{h.hexdigest()[:10]}")
+    tag = f"{block}-{d['key']}"                          # design keys repeat across blocks (sa, r2)
+    lib = assert_writable(LIB_DIR / f"{tag}_{h.hexdigest()[:10]}")
     if (lib / "COMPILED").exists():
         ctx.log(f"using the compiled library {lib.name} (sources unchanged)")
         return lib, False, 0.0
-    for old in LIB_DIR.glob(f"{d['key']}_*"):           # older builds of this design
+    for old in LIB_DIR.glob(f"{tag}_*"):                # older builds of this design
         shutil.rmtree(old, ignore_errors=True)
     lib.mkdir(parents=True, exist_ok=True)
     (lib / "verilab_tb.sv").write_text(tb_text, encoding="utf-8")
@@ -310,7 +311,7 @@ def run_sim(ctx: JobContext, p: dict) -> dict:
     ctx.progress(0.05)
 
     ctx.step("compile RTL", "vlog: design project RTL + VeriLab testbench")
-    lib, compiled, compile_s = _library(ctx, d, tb_text)
+    lib, compiled, compile_s = _library(ctx, d, tb_text, block)
     if not compiled:
         ctx.detail("cached (sources unchanged)")
     ctx.progress(0.3)

@@ -9,11 +9,13 @@ import CarrySaveView from './CarrySaveView'
 import CodeViewer from './CodeViewer'
 import DesignStory, { type Explain } from './DesignStory'
 import DivStepper from './DivStepper'
+import MatrixStepper from './MatrixStepper'
 import SeqStepper from './SeqStepper'
 import TreeDiagram from './TreeDiagram'
 
-const GROUPS: [string, string][] = [['comb', 'Combinational'], ['seq', 'Sequential'], ['pipe', 'Pipelined'], ['mdiv', 'Multiplicative'], ['sw', 'Software']]
-const FIRST: Record<string, string> = { multiplier: 'v2', divider: 'rest' }
+const GROUPS: [string, string][] = [['comb', 'Combinational'], ['seq', 'Sequential'], ['pipe', 'Pipelined'], ['mdiv', 'Multiplicative'],
+  ['systolic', 'Systolic array'], ['dot', 'Dot-product engine'], ['sw', 'Software']]
+const FIRST: Record<string, string> = { multiplier: 'v2', divider: 'rest', matrix: 'sa' }
 
 function Model({ e }: { e: Explain }) {
   switch (e.model) {
@@ -28,6 +30,8 @@ function Model({ e }: { e: Explain }) {
     case 'div_nonrestoring': return <DivStepper variant="nonrestoring" />
     case 'div_radix': return <DivStepper key={e.design} variant="radix" k={({ r2: 2, r4: 4, r8: 8 } as Record<string, number>)[e.design] ?? 2} />
     case 'div_pipe': return <DivStepper key={e.design} variant="pipe" k={Number(e.design.slice(1)) || 1} />
+    case 'mat_systolic': return <MatrixStepper kind="systolic" />
+    case 'mat_fused': return <MatrixStepper kind="fused" />
     case 'div_mdiv': return <DivStepper key={e.design} variant="mdiv" algo={e.design.startsWith('nr') ? 'nr' : 'gs'} />
     default: return (
       <div className="flex flex-wrap items-center gap-3 text-sm text-zinc-400">
@@ -45,7 +49,8 @@ const MODEL_TITLE: Record<string, string> = {
   carry_save: 'Row by row: carry-save addition', tree: 'Dot diagram: reduction stage by stage',
   div_comb: 'Watch the subtract-or-keep rows settle', div_restoring: 'Step through it: one quotient bit per clock',
   div_nonrestoring: 'Step through it: add or subtract by the remainder’s sign', div_radix: 'Step through it: k quotient bits per clock',
-  div_pipe: 'The array cut into pipeline stages', div_mdiv: 'Converge on the quotient: reciprocal estimate and iterations',
+  div_pipe: 'The array cut into pipeline stages',
+  mat_systolic: 'Wavefronts through the processing elements', mat_fused: 'One element of C per clock', div_mdiv: 'Converge on the quotient: reciprocal estimate and iterations',
 }
 
 /** How each architecture works: explanation from the reports, an interactive model, and the RTL. */
@@ -61,7 +66,7 @@ export default function ExplorerSection({ block }: { block: Block }) {
   return (
     <div className="grid gap-5 lg:grid-cols-[14rem_1fr]">
       <nav className="space-y-3 lg:sticky lg:top-32 lg:self-start" aria-label="Designs">
-        {GROUPS.map(([kind, title]) => (
+        {GROUPS.filter(([kind]) => designs.some((d) => d.kind === kind)).map(([kind, title]) => (
           <div key={kind}>
             <div className="mb-1 text-[10.5px] uppercase tracking-wider text-zinc-600">{title}</div>
             <div className="flex flex-wrap gap-1 lg:flex-col">
@@ -87,7 +92,7 @@ export default function ExplorerSection({ block }: { block: Block }) {
                 <span className="text-sm text-zinc-400">{e.principle}</span>
               </div>
               <div className="rounded-xl border border-ink-600 bg-ink-900/60 p-4">
-                <h4 className="mb-3 text-sm font-medium text-lab-300">{MODEL_TITLE[e.model ?? ''] ?? 'Try it'}</h4>
+                <h4 className="mb-3 text-sm font-medium text-lab-300">{MODEL_TITLE[e.model ?? ''] ?? (e.kind === 'sw' ? 'Runs on the Nios V/m soft CPU' : 'Try it')}</h4>
                 <Model e={e} />
               </div>
               <div className="rounded-xl border border-ink-600 bg-ink-900/40 p-4">

@@ -4,7 +4,7 @@ import { getJSON } from './api'
 export interface Design {
   key: string
   label: string
-  kind: 'comb' | 'seq' | 'pipe' | 'mdiv' | 'sw'
+  kind: 'comb' | 'seq' | 'pipe' | 'mdiv' | 'systolic' | 'dot' | 'sw'
   project: string | null
   color: string
   principle: string

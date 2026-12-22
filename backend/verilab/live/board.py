@@ -233,22 +233,16 @@ def _board_ready(ctx: JobContext) -> None:
         raise JobError("cable_busy", c.detail, c.hint)
 
 
-def run_board(ctx: JobContext, p: dict) -> dict:
-    block = p.get("block") or "multiplier"
-    o = block_op(block)
-    b = p["build"]
+def connect(ctx: JobContext, b: dict, force_program: bool, block: str, timing: dict,
+            param: int | None = None) -> tuple[F.JtagLink, dict]:
+    """program FPGA (skipped if VeriLab already loaded this .sof) -> JTAG link -> identify the DUT.
+    A DUT that does not match makes one reprogram attempt. `param` = expected DUT_PARAM (matrix: N)."""
     sof = (SOURCE_ROOT / b["sof"]).resolve()
     st = F.board_state
-    timing: dict = {"programmed": False, "link_reused": False}
-
-    ctx.step("check board", "looking for the DE0-Nano")
-    _board_ready(ctx)
-    ctx.progress(0.05)
-
     dut = None
     for attempt in (1, 2):
         ctx.step("program FPGA", f"{b['name']}.sof")
-        if st.loaded(sof) and not p["force_program"] and attempt == 1:
+        if st.loaded(sof) and not force_program and attempt == 1:
             ctx.log(f"{b['name']}.sof is already in the FPGA (programmed by VeriLab), skipping")
             ctx.detail("already loaded")
         else:
@@ -286,6 +280,8 @@ def run_board(ctx: JobContext, p: dict) -> dict:
         ctx.step("identify design", "reading the DUT description from the FPGA")
         try:
             dut = _identify(link, b, block)
+            if param is not None and dut["param"] != param:
+                raise F.FpgaError("wrong_design", f"The FPGA holds N = {dut['param']}, expected {param}")
             break
         except F.FpgaError as e:
             st.forget()
@@ -294,6 +290,21 @@ def run_board(ctx: JobContext, p: dict) -> dict:
                 continue
             raise JobError(e.code, e.message, e.hint or "Retry with 'reprogram'") from e
     assert dut is not None
+    return link, dut
+
+
+def run_board(ctx: JobContext, p: dict) -> dict:
+    block = p.get("block") or "multiplier"
+    o = block_op(block)
+    b = p["build"]
+    st = F.board_state
+    timing: dict = {"programmed": False, "link_reused": False}
+
+    ctx.step("check board", "looking for the DE0-Nano")
+    _board_ready(ctx)
+    ctx.progress(0.05)
+
+    link, dut = connect(ctx, b, p["force_program"], block, timing)
     ctx.log(f"DUT: {dut['block']} {dut['wa']}{'s' if dut['a_signed'] else 'u'} x {dut['wb']}"
             f"{'s' if dut['b_signed'] else 'u'} variant 0x{dut['variant']:02x} param {dut['param']} "
             f"clk {dut['clk_hz'] / 1e6:g} MHz")

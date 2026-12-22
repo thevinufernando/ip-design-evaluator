@@ -131,14 +131,82 @@ def headline(block: str) -> dict[str, Any]:
     }
 
 
+# --------------------------------------------------------------------------- matrix multipliers
+def headline_matrix(block: str) -> dict[str, Any]:
+    """Facts of a block indexed by matrix size N and element width W (registry axis 'n'), derived from
+    summary.csv like the other blocks. Compared configurations: unsigned, the default designs (the fused
+    engine's pipeline variants are a separate design option), as the block's ANALYSIS_REPORT does."""
+    met = _metrics(block)
+    rows = _rows(block)
+    main = set(src.block_def(block).get("default_shown") or [])
+    hw = [r for r in rows if r["kind"] != "sw" and r["design"] in main and not r.get("signed")]
+    fits = [r for r in hw if r.get("fit") != 0]
+    configs = sorted({(r["n"], r["width"]) for r in hw})
+    device_le = src.registry()["device"][DEVICE_KEY]
+
+    def per_config(key: str, lower: bool) -> list[dict]:
+        out = []
+        for n, w in configs:
+            c = [r for r in fits if (r["n"], r["width"]) == (n, w) and r.get(key) is not None]
+            if c:
+                best = (min if lower else max)(c, key=lambda r: r[key])
+                others = [r[key] for r in c if r is not best]
+                out.append({"n": n, "width": w, "design": best["design"], "label": best["label"], "value": best[key],
+                            "ratio": (max(others) / best[key] if lower else best[key] / min(others)) if others and best[key] else None})
+        return out
+
+    def leader(items: list[dict]) -> str | None:
+        """The design that wins every configuration where more than one design fits (None if it varies)."""
+        ds = {x["design"] for x in items if x["ratio"] is not None}
+        return next(iter(ds)) if len(ds) == 1 else None
+
+    thr = per_config(met["throughput"], False)
+    small = per_config("le", True)
+    at = per_config("area_time_le_ns", True)
+    eff = per_config(met["per_kle"], False)
+    sw_rows = [r for r in rows if r["design"] == "mm_sw"]
+    # hardware vs software at 50 MHz: software cycles (typical) / hardware latency and / matrix interval, unsigned
+    lat_sp, thr_sp = [], []
+    for r in hw:
+        s = next((x for x in sw_rows if (x["n"], x["width"], x.get("signed")) == (r["n"], r["width"], r.get("signed"))), None)
+        if s and r.get("board_latency_cycles") and r.get("board_ii_cycles"):
+            lat_sp.append(s["board_latency_cycles"] / r["board_latency_cycles"])
+            thr_sp.append(s["board_latency_cycles"] / r["board_ii_cycles"])
+    best_own = max(fits, key=lambda r: r.get("gmac_per_s") or 0, default=None)
+    rng = lambda xs: {"min": min(xs), "max": max(xs)} if xs else None  # noqa: E731
+    by_design = lambda items, d: [x["value"] for x in items if x["design"] == d]  # noqa: E731
+    lead_thr = leader(thr)
+    return {
+        "kind": "matrix", "device_le": device_le, "op": met.get("op"), "ops": met.get("ops"), "scope": "unsigned configurations",
+        "configs": [{"n": n, "width": w} for n, w in configs],
+        "highest_throughput": {"design": lead_thr, "label": thr[0]["label"] if lead_thr else None, "per_config": thr,
+                               "own_mmat": rng(by_design(thr, lead_thr)) if lead_thr else None,
+                               "board_mmat": rng([r[met["board_throughput"]] for r in fits if r["design"] == lead_thr and r.get(met["board_throughput"])])},
+        "best_gmac": None if not best_own else {"design": best_own["design"], "label": best_own["label"], "n": best_own["n"],
+                                                "width": best_own["width"], "gmac_per_s": best_own["gmac_per_s"], "le": best_own["le"]},
+        "smallest": {"design": leader(small), "label": small[0]["label"] if leader(small) else None, "per_config": small,
+                     "ratio": rng([x["ratio"] for x in small if x["ratio"]])},
+        "area_time": {"design": leader(at), "label": at[0]["label"] if leader(at) else None, "per_config": at,
+                      "ratio": rng([x["ratio"] for x in at if x["ratio"]])},
+        "efficiency": {"per_config": eff},
+        "no_fit": [{"design": r["design"], "label": r["label"], "n": r["n"], "width": r["width"], "le": r["le"]}
+                   for r in rows if r["kind"] != "sw" and r.get("fit") == 0],
+        "software": None if not sw_rows else {
+            "label": sw_rows[0]["label"],
+            "cycles_min": min(r["board_latency_cycles"] for r in sw_rows), "cycles_max": max(r["board_latency_cycles"] for r in sw_rows),
+            "worst_cycles_max": max((r["sw_worst_cycles"] for r in sw_rows if r.get("sw_worst_cycles")), default=None),
+            "latency_speedup": rng(lat_sp), "throughput_speedup": rng(thr_sp), "scope": "board (50 MHz), unsigned"},
+    }
+
+
 # --------------------------------------------------------------------------- option comparisons
 def _cfg(r: dict) -> dict:
     p = r["params"]
-    wa = p.get("WA", p.get("WN", p.get("WIDTH")))          # multiplier WA/WB, divider WN/WD
-    wb = p.get("WB", p.get("WD", p.get("WIDTH")))
+    wa = p.get("WA", p.get("WN", p.get("WIDTH", p.get("W"))))    # multiplier WA/WB, divider WN/WD, matrix W (and N)
+    wb = p.get("WB", p.get("WD", p.get("WIDTH", p.get("N"))))
     sa = p.get("A_SIGNED", p.get("SIGNED", 0))
     sb = p.get("B_SIGNED", p.get("SIGNED", 0))
-    skip = ("WA", "WB", "WN", "WD", "WIDTH", "A_SIGNED", "B_SIGNED", "SIGNED")
+    skip = ("WA", "WB", "WN", "WD", "WIDTH", "W", "N", "A_SIGNED", "B_SIGNED", "SIGNED")
     return {"wa": wa, "wb": wb, "sa": sa, "sb": sb, **{k: v for k, v in p.items() if k not in skip}}
 
 
@@ -187,6 +255,26 @@ def options(block: str) -> list[dict]:
         if pairs:
             pairs.sort(key=lambda x: (x["design"], x["wa"], x["wb"]))
             groups.append({"key": key, "title": title, "a_label": la, "b_label": lb, "pairs": pairs})
+    # pipeline depth P of the fused dot-product engine: its variants are separate designs (fd_p1 ...), compared
+    # with the default P = 3 at the same N, W and signedness
+    pipe = [r for r in rows if "P" in _cfg(r)]
+    pairs = []
+    for r in pipe:
+        c = _cfg(r)
+        if c["P"] == 3:
+            continue
+        base = next((o for o in pipe if _cfg(o)["P"] == 3 and all(_cfg(o).get(k) == c.get(k) for k in ("wa", "wb", "sa", "sb"))), None)
+        if base:
+            pa, pb = _point(base), _point(r)
+            pairs.append({"design": r["design"], "label": labels.get(r["design"], r["design"]), "wa": c["wa"], "wb": c["wb"],
+                          "signed": bool(c["sa"]), "a": pa, "b": pb,
+                          "le_change_pct": round(100 * (pb["le"] - pa["le"]) / pa["le"], 1) if pa["le"] and pb["le"] else None,
+                          "fmax_change_pct": round(100 * (pb["fmax_mhz"] - pa["fmax_mhz"]) / pa["fmax_mhz"], 1)
+                          if pa["fmax_mhz"] and pb["fmax_mhz"] else None})
+    if pairs:
+        pairs.sort(key=lambda x: _cfg(next(r for r in pipe if r["design"] == x["design"]))["P"])
+        groups.append({"key": "pipe_depth", "title": "Tree stages per pipeline segment P (default 3)",
+                       "a_label": "P = 3", "b_label": "other P", "pairs": pairs})
     return groups
 
 
@@ -203,6 +291,7 @@ def delay_overview(block: str) -> list[dict]:
 
 def analysis(block: str) -> dict:
     b = src.block_def(block)
-    return {"headline": headline(block), "options": options(block), "delay": delay_overview(block),
+    head = headline_matrix(block) if b.get("axis") == "n" else headline(block)
+    return {"headline": head, "options": options(block), "delay": delay_overview(block), "axis": b.get("axis", "width"),
             "metrics": b.get("metrics"), "default_shown": b.get("default_shown"),
             "nios": src.nios_system() if b.get("software_results") else None}

@@ -15,6 +15,7 @@ export interface Block {
   n_designs: number
   widths?: number[]
   sizes?: number[]
+  element_widths?: number[]
   inputs: { kind: 'binary' | 'matrix'; operands: string[]; symbol: string }
   discovered: DiscoveredProject[]
   uncommitted: boolean

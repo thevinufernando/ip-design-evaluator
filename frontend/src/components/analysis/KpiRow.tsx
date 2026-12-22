@@ -45,3 +45,46 @@ export default function KpiRow({ h, op }: { h: Headline; op: BlockOp }) {
     </div>
   )
 }
+
+
+type Range = { min: number; max: number } | null
+interface PerConfig { n: number; width: number; design: string; label: string; value: number; ratio: number | null }
+export interface MatrixHeadline {
+  device_le: number
+  highest_throughput: { design: string | null; label: string | null; own_mmat: Range; board_mmat: Range; per_config: PerConfig[] }
+  best_gmac: { label: string; n: number; width: number; gmac_per_s: number; le: number } | null
+  smallest: { design: string | null; label: string | null; ratio: Range; per_config: PerConfig[] }
+  area_time: { design: string | null; label: string | null; ratio: Range }
+  no_fit: { label: string; n: number; width: number; le: number }[]
+  software: { label: string; cycles_min: number; cycles_max: number; worst_cycles_max: number | null; latency_speedup: Range; throughput_speedup: Range } | null
+}
+
+const cap = (s: string | null) => (s ? s[0].toUpperCase() + s.slice(1) : '')
+
+/** The matrix block's headline facts (backend analysis.headline_matrix, unsigned configurations). */
+export function MatrixKpis({ h }: { h: MatrixHeadline }) {
+  const t = h.highest_throughput, sm = h.smallest, at = h.area_time, sw = h.software
+  const r = (x: Range, d = 0) => (x ? `${full(x.min, d)}–${full(x.max, d)}` : '—')
+  return (
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      {t.design && <Tile i={0} icon={<Timer className="size-3.5" />} label="Highest throughput"
+        value={<>{cap(t.label)} <span className="font-mono text-lab-300">{r(t.own_mmat)} M/s</span></>}
+        sub={<>matrix products per second at its own Fmax, at every size where both designs fit ({r(t.board_mmat)} M/s on the 50 MHz board)
+          {h.best_gmac && <>; peak {full(h.best_gmac.gmac_per_s, 2)} G MAC/s at {h.best_gmac.n}×{h.best_gmac.n}×{h.best_gmac.width}</>}</>} />}
+      {sm.design && <Tile i={1} icon={<Ruler className="size-3.5" />} label="Smallest"
+        value={<>{cap(sm.label)} <span className="font-mono text-lab-300">{r(sm.ratio, 2)}×</span></>}
+        sub={<span className="font-mono">{sm.per_config.map((x) => `${x.n}×${x.n}×${x.width}: ${full(x.value)}`).join(' · ')} LEs</span>} />}
+      <Tile i={2} icon={<ShieldAlert className="size-3.5" />} label="Does not fit the EP4CE22"
+        value={h.no_fit.length ? h.no_fit.map((x) => `${cap(x.label.split(' (')[0])} ${x.n}×${x.n}×${x.width}`).join(', ') : 'none'}
+        sub={<span className="font-mono">{h.no_fit.map((x) => `${full(x.le)} LEs`).join(' · ')} estimated vs {full(h.device_le)} available</span>} />
+      {at.design && <Tile i={3} icon={<Gauge className="size-3.5" />} label="Lowest area × latency"
+        value={<>{cap(at.label)} <span className="font-mono text-lab-300">{r(at.ratio, 1)}×</span></>}
+        sub="lower LE·ns for one product at a time, at every size where both designs fit" />}
+      {sw && <Tile i={4} icon={<MemoryStick className="size-3.5" />} label="Hardware vs software"
+        value={<span className="font-mono">{r(sw.throughput_speedup)}× <span className="font-sans text-sm text-zinc-400">throughput</span></span>}
+        sub={<>{r(sw.latency_speedup)}× lower latency than the optimised C on the Nios V ({full(Math.round(sw.cycles_min))}–{full(Math.round(sw.cycles_max))} cycles per matrix), same 50 MHz clock</>} />}
+      <Tile i={5} icon={<Cpu className="size-3.5" />} label="Scope"
+        value="Unsigned, 3×3 … 7×7, 8 / 16 bit" sub="the fused engine's pipeline-depth variants are compared under Design options and in the Explorer" />
+    </div>
+  )
+}

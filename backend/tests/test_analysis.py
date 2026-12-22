@@ -51,3 +51,19 @@ def test_divider_headline_facts_match_its_analysis_report():
     ap = h["sta_vs_measured"]["all_probes"]
     assert (round(ap["min"]), round(ap["max"]), ap["n"]) == (62, 70, 8)
     assert all(h["highest_throughput"][w]["design"] == "p1" for w in (8, 16, 32, 64))
+
+
+def test_matrix_headline_facts_match_its_analysis_report():
+    """matrix_multiplier/analysis/ANALYSIS_REPORT.md §1 / §5 / §10 (unsigned configurations)."""
+    h = an.headline_matrix("matrix")
+    t = h["highest_throughput"]
+    assert t["design"] == "sa" and (round(t["own_mmat"]["min"]), round(t["own_mmat"]["max"])) == (18, 43)
+    assert (round(t["board_mmat"]["min"]), round(t["board_mmat"]["max"])) == (7, 17)
+    assert (h["best_gmac"]["design"], h["best_gmac"]["n"], h["best_gmac"]["width"], h["best_gmac"]["gmac_per_s"]) == ("sa", 7, 8, 6.166)
+    assert h["smallest"]["design"] == "fd" and (round(h["smallest"]["ratio"]["min"], 2), round(h["smallest"]["ratio"]["max"], 2)) == (1.97, 3.26)
+    assert h["area_time"]["design"] == "fd" and (round(h["area_time"]["ratio"]["min"], 1), round(h["area_time"]["ratio"]["max"], 2)) == (1.6, 2.75)
+    assert [(x["n"], x["width"]) for x in h["no_fit"]] == [(7, 16)] and h["no_fit"][0]["le"] == 37761
+    sw = h["software"]
+    assert (round(sw["cycles_min"]), round(sw["cycles_max"])) == (2552, 65776)
+    assert (round(sw["latency_speedup"]["min"]), round(sw["latency_speedup"]["max"])) == (150, 1317)
+    assert (round(sw["throughput_speedup"]["min"]), round(sw["throughput_speedup"]["max"])) == (284, 4327)
