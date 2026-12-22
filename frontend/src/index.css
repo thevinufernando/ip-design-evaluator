@@ -33,10 +33,38 @@ body {
 }
 
 /* print / PDF: sections fade in on scroll; on paper everything must be visible */
+@page { margin: 14mm 12mm; }
+
 @media print {
   section * { opacity: 1 !important; transform: none !important; filter: none !important; }
   header, nav, aside { display: none !important; }
+  /* printing one part (lib/print.ts): only that section, no page chrome */
+  body[data-print] main > section, body[data-print] footer, body[data-print] [data-ui="no-print"] { display: none !important; }
+  body[data-print="reports"] main > section#reports, body[data-print="analysis"] main > section#analysis { display: block !important; }
+  body[data-print] main { max-width: none !important; padding: 0 !important; }
+  body[data-print] .sticky { position: static !important; }
+  /* the analysis view keeps its dark colours (charts are drawn for a dark surface) */
+  body[data-print="analysis"] { -webkit-print-color-adjust: exact; print-color-adjust: exact; background: #050805; }
+  /* a report prints like a document: dark text on white paper, full height */
+  body[data-print="reports"] { background: #fff !important; }
+  body[data-print="reports"] section#reports > div > div:first-child { display: none !important; }   /* section heading */
+  body[data-print="reports"] .report-scroll { height: auto !important; overflow: visible !important; border: 0 !important; padding: 0 !important; background: #fff !important; }
+  body[data-print="reports"] .report-doc, body[data-print="reports"] .report-doc * { color: #111 !important; }
+  body[data-print="reports"] .report-doc { background: #fff !important; }
+  body[data-print="reports"] .report-doc th { background: #eee !important; }
+  body[data-print="reports"] .report-doc th, body[data-print="reports"] .report-doc td { border-color: #bbb !important; }
+  body[data-print="reports"] .report-doc pre, body[data-print="reports"] .report-doc code { background: #f4f4f4 !important; border-color: #ccc !important; }
+  body[data-print="reports"] .report-doc h2, body[data-print="reports"] .report-doc h3 { break-after: avoid; }
+  body[data-print="reports"] .report-doc .report-fig, body[data-print="reports"] .report-doc table { break-inside: avoid; }
 }
+
+/* the report reader: headings and spacing for whole documents */
+.report-doc h1 { font-size: 1.6em; font-weight: 600; color: #f4f4f5; margin: 0.2em 0 0.6em; letter-spacing: -0.01em; }
+.report-doc h2 { font-size: 1.25em; font-weight: 600; color: #ececee; margin: 1.6em 0 0.5em; padding-bottom: 0.3em; border-bottom: 1px solid #1f2e23; scroll-margin-top: 1rem; }
+.report-doc h3 { font-size: 1.05em; font-weight: 600; color: #e4e4e7; margin: 1.2em 0 0.4em; scroll-margin-top: 1rem; }
+.report-doc h4 { font-size: 0.95em; font-weight: 600; color: #d4d4d8; margin: 1em 0 0.3em; }
+.report-doc hr { border-color: #1f2e23; margin: 1.5em 0; }
+.report-doc blockquote { border-left: 3px solid #1f6b3a; padding-left: 0.9em; color: #a1a1aa; margin: 0.75em 0; }
 
 /* report text inside the app (Design Explorer, reports) */
 .prose-verilab { font-size: 13px; line-height: 1.65; color: #c4c4c8; }

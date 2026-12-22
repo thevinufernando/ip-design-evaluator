@@ -458,19 +458,50 @@ def nios_system() -> dict:
 
 
 # --------------------------------------------------------------------------- reports and files
+def report_kind(path: str) -> str:
+    """overview (a README), analysis (cross-design ANALYSIS_REPORT), software (the Nios V baseline) or design."""
+    name = Path(path).name
+    if name == "README.md":
+        return "overview"
+    if name == "ANALYSIS_REPORT.md":
+        return "analysis"
+    if path.startswith(_sw()["folder"] + "/"):
+        return "software"
+    return "design"
+
+
 def reports() -> list[dict]:
-    return [r | {"available": _exists(r["path"])} for r in registry()["reports"]]
+    return [r | {"available": _exists(r["path"]), "kind": report_kind(r["path"])} for r in registry()["reports"]]
+
+
+def _doc(relpath: str) -> dict:
+    f = resolve(relpath)
+    if f.suffix.lower() != ".md" or not f.is_file():
+        raise NotFound(f"no markdown document '{relpath}' in the design project")
+    if f.name == "CLAUDE.md" or ".git" in Path(relpath).parts:
+        raise NotFound(f"not a servable document: {relpath}")
+    text = read_text(f)
+    base = Path(relpath).parent.as_posix()
+    title = next((ln.lstrip("# ").strip() for ln in text.splitlines() if ln.startswith("# ")), Path(relpath).name)
+    return {"path": Path(relpath).as_posix(), "markdown": text, "base": "" if base == "." else base, "doc_title": title,
+            "modified": f.stat().st_mtime, "bytes": f.stat().st_size}
 
 
 def report(report_id: str) -> dict:
     for r in registry()["reports"]:
         if r["id"] == report_id:
-            f = resolve(r["path"])
-            if not f.exists():
+            if not _exists(r["path"]):
                 raise NotFound(f"report file missing: {r['path']}")
-            base = Path(r["path"]).parent.as_posix()
-            return r | {"markdown": read_text(f), "base": "" if base == "." else base}
+            return r | {"kind": report_kind(r["path"])} | _doc(r["path"])
     raise NotFound(f"unknown report '{report_id}'")
+
+
+def document(relpath: str) -> dict:
+    """Any markdown file of the design project (a link from a report to a README that is not registered);
+    'report_id' names the registered report of the same file, if there is one."""
+    d = _doc(relpath)
+    rid = next((r["id"] for r in registry()["reports"] if r["path"] == d["path"]), None)
+    return d | {"id": rid, "title": d["doc_title"], "kind": report_kind(d["path"]), "report_id": rid}
 
 
 def figures(block: str) -> list[dict]:

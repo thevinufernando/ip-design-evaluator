@@ -146,6 +146,12 @@ def report(report_id: str) -> dict:
     return _stored(_call(src.report, report_id))
 
 
+@router.get("/document")
+def document(path: str = Query(..., description="markdown file relative to the source project")) -> dict:
+    """A markdown document of the design project by path (links between reports)."""
+    return _stored(_call(src.document, path))
+
+
 @router.get("/source-file")
 def source_file(path: str = Query(..., description="path relative to the source project")) -> FileResponse:
     f = _call(src.source_file, path)

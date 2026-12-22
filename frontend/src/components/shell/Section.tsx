@@ -20,8 +20,8 @@ export function OriginBadge({ origin, extra }: { origin: Origin; extra?: string 
 }
 
 /** One page section: anchor, heading with icon, origin badge, fade-in when scrolled into view. */
-export default function Section({ id, subtitle, origin, originExtra, children }: {
-  id: SectionId; subtitle?: string; origin?: Origin; originExtra?: string; children: React.ReactNode
+export default function Section({ id, subtitle, origin, originExtra, actions, children }: {
+  id: SectionId; subtitle?: string; origin?: Origin; originExtra?: string; actions?: React.ReactNode; children: React.ReactNode
 }) {
   const s = SECTIONS.find((x) => x.id === id)!
   const Icon = s.icon
@@ -38,7 +38,10 @@ export default function Section({ id, subtitle, origin, originExtra, children }:
               {subtitle && <p className="text-xs text-zinc-500">{subtitle}</p>}
             </div>
           </div>
-          {origin && <OriginBadge origin={origin} extra={originExtra} />}
+          <div className="flex items-center gap-2">
+            {actions && <span className="print:hidden">{actions}</span>}
+            {origin && <OriginBadge origin={origin} extra={originExtra} />}
+          </div>
         </div>
         {children}
       </motion.div>

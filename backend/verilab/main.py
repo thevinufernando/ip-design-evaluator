@@ -42,7 +42,7 @@ async def _http_error(_req: Request, exc: StarletteHTTPException) -> JSONRespons
     """Every API error has the same shape: {detail: {code, title, category, message, hint}}."""
     if isinstance(exc.detail, dict):
         return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers)
-    code = "not_found" if exc.status_code == 404 else "internal"
+    code = {404: "not_found", 403: "outside_source"}.get(exc.status_code, "internal")
     return JSONResponse({"detail": {**describe(code), "message": str(exc.detail), "data": {}}},
                         status_code=exc.status_code, headers=exc.headers)
 

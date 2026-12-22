@@ -1,4 +1,4 @@
-import { Cpu, Unplug } from 'lucide-react'
+import { Cpu, Printer, Unplug } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useCallback, useEffect, useState } from 'react'
 import { ActivityButton, ActivityDrawer } from './components/ActivityPanel'
@@ -10,14 +10,15 @@ import LiveRunPanel from './components/live/LiveRunPanel'
 import MatrixComparePanel from './components/matrix/MatrixComparePanel'
 import MatrixLivePanel from './components/matrix/MatrixLivePanel'
 import BlockStatusPanel from './components/shell/BlockStatusPanel'
-import ComingSoon from './components/shell/ComingSoon'
 import Footer from './components/shell/Footer'
+import ReportsSection from './components/reports/ReportsSection'
 import Overview from './components/shell/Overview'
 import Section from './components/shell/Section'
 import SectionNav from './components/shell/SectionNav'
 import VerificationSection from './components/shell/VerificationSection'
 import { blockOp, hasLiveRuns } from './lib/blockOps'
 import { useBlock } from './lib/blocks'
+import { printPart } from './lib/print'
 import { DOCK_QUERY, DRAWER_SPRING, DRAWER_W } from './lib/layout'
 import { useEnv } from './lib/env'
 import { useMediaQuery } from './lib/useMediaQuery'
@@ -127,11 +128,14 @@ export default function App() {
               <Section id="explorer" origin="stored" subtitle="How each architecture works: explanation, RTL, step-by-step animation">
                 <ExplorerSection key={block.id} block={block} />
               </Section>
-              <Section id="analysis" origin="stored" originExtra="design project" subtitle="Cost, timing and performance of every design, from the stored results">
+              <Section id="analysis" origin="stored" originExtra="design project" subtitle="Cost, timing and performance of every design, from the stored results"
+                actions={<button onClick={() => printPart('analysis', `${block.label}: analysis`)} title="Print the analysis view, or save it as a PDF"
+                  className="flex items-center gap-1 rounded-md border border-ink-600 px-2 py-1 text-[11px] text-zinc-300 transition hover:border-lab-600 hover:text-lab-300">
+                  <Printer className="size-3.5" /> Print / PDF</button>}>
                 <AnalysisSection key={block.id} block={block} />
               </Section>
               <Section id="reports" origin="stored" subtitle="The evaluation reports of the design project, rendered">
-                <ComingSoon what="Report reader" step={14} bullets={['rendered REPORT.md files with figures', 'print / PDF export']} />
+                <ReportsSection key={block.id} block={block} />
               </Section>
               <Section id="verification" origin="stored" subtitle="What was checked, and how many errors were found">
                 <VerificationSection block={block} />

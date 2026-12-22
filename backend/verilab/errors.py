@@ -89,6 +89,8 @@ CATALOG: dict[str, dict[str, str]] = {
     "internal": {"title": "VeriLab error", "category": "internal",
                  "hint": "This is a VeriLab bug; the job log / server log has the details"},
     "not_found": {"title": "Not found", "category": "internal", "hint": ""},
+    "outside_source": {"title": "Outside the design project", "category": "input",
+                       "hint": "VeriLab only opens files inside the design project folder"},
 }
 
 
