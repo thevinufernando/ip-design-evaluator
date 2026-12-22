@@ -28,6 +28,7 @@ export interface MatNiosPlan {
 }
 
 export interface MatBoardResult extends MatCommon {
+  mock?: boolean
   target: 'board'; build: { name: string; n: number; wa: number; a_signed: boolean }
   c: Grid; match: boolean; wrong: [number, number][]; all_correct: boolean
   status_flags: { done: boolean; timeout: boolean; spurious: boolean }
@@ -55,6 +56,7 @@ export interface MatRoutine {
 }
 
 export interface MatNiosResult {
+  mock?: boolean
   target: 'nios'; block: 'matrix'; n: number; w: number; signed: boolean; a: Grid; b: Grid; expected: { c: Grid }; macs: number
   routines: MatRoutine[]; all_correct: boolean
   calibration: { median: number; naive_median: number; stored: number | null }

@@ -1,8 +1,10 @@
 # VeriLab launcher.
 #   .\start.ps1          dev mode: FastAPI on :8000 (reload) + Vite on :5173 (open http://localhost:5173)
 #   .\start.ps1 -Prod    build the frontend once, serve everything from FastAPI on http://localhost:8000
-param([switch]$Prod)
+#   -Mock                 mock-board mode (VERILAB_MOCK_BOARD=1): board and Nios V runs are emulated, no DE0-Nano needed
+param([switch]$Prod, [switch]$Mock)
 $ErrorActionPreference = "Stop"
+if ($Mock) { $env:VERILAB_MOCK_BOARD = "1"; Write-Host "VeriLab: mock-board mode (board and Nios V runs are emulated)" }
 $root = $PSScriptRoot
 $py = Join-Path $root "backend\.venv\Scripts\python.exe"
 if (-not (Test-Path $py)) { throw "backend venv missing: run  python -m venv backend\.venv; backend\.venv\Scripts\pip install -r backend\requirements.txt" }

@@ -25,6 +25,7 @@ export interface EnvStatus {
   capabilities: Record<'source' | 'simulate' | 'board' | 'nios', Capability>
   altera_root: string
   cable: string
+  mock_board?: boolean        // VERILAB_MOCK_BOARD=1: board and Nios V runs are emulated
 }
 
 /** A structured VeriLab error: {code, title, category, message, hint} from the API's `detail`. */

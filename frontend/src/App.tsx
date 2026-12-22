@@ -1,4 +1,4 @@
-import { Cpu, Printer, Unplug } from 'lucide-react'
+import { Cpu, FlaskConical, Printer, Unplug } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useCallback, useEffect, useState } from 'react'
 import { ActivityButton, ActivityDrawer } from './components/ActivityPanel'
@@ -25,7 +25,7 @@ import { useMediaQuery } from './lib/useMediaQuery'
 
 export default function App() {
   const [activityOpen, setActivityOpen] = useState(false)
-  const { envOpen, setEnvOpen, error: backendDown } = useEnv()
+  const { envOpen, setEnvOpen, error: backendDown, status: envStatus } = useEnv()
   const docked = useMediaQuery(DOCK_QUERY)            // wide screen: drawer sits beside the page
   const wide = useMediaQuery('(min-width: 1360px)')   // room for full labels next to a docked drawer
   const sm = useMediaQuery('(min-width: 640px)')
@@ -100,6 +100,14 @@ export default function App() {
             </div>
           </div>
         </header>
+        {envStatus?.mock_board && (
+          <div className="border-b border-warn-400/30 bg-warn-400/10" data-ui="no-print">
+            <div className="mx-auto flex max-w-7xl items-center gap-2 px-6 py-1.5 text-xs text-warn-400">
+              <FlaskConical className="size-3.5" /> Mock-board mode (VERILAB_MOCK_BOARD=1): board and Nios V runs are emulated with exact results and the
+              stored timing, and are marked MOCK. Questa simulations are real.
+            </div>
+          </div>
+        )}
         <AnimatePresence>
           {backendDown && (
             <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }}

@@ -71,13 +71,13 @@ export default function NiosResultCard({ r }: { r: NiosResult }) {
         <div className="flex flex-wrap items-center gap-2">
           <MemoryStick className="size-4 text-moss-400" />
           <span className="font-medium text-zinc-100">Nios V/m software</span>
-          <span className="rounded border border-moss-400/60 px-1.5 py-px text-[10px] font-semibold text-moss-400">LIVE · NIOS V</span>
+          <span className={`rounded border px-1.5 py-px text-[10px] font-semibold ${r.mock ? 'border-warn-400/70 text-warn-400' : 'border-moss-400/60 text-moss-400'}`} title={r.mock ? 'Emulated run (mock-board mode): exact result, stored cycles' : undefined}>{r.mock ? 'MOCK · NIOS V' : 'LIVE · NIOS V'}</span>
           <span className="font-mono text-[11px] text-zinc-500">{r.width}-bit {r.signed ? 'signed' : 'unsigned'} · RV32I, no {op.noInstr} instruction · {fmt(r.clk_mhz, 0)} MHz</span>
         </div>
         <RadixToggle radix={radix} onChange={setRadix} />
       </div>
 
-      <OperandBlock a={r.operands.a} b={r.operands.b} result={primary} op={op} radix={radix} special={r.special} source="computed by the Nios V and read from its RAM" />
+      <OperandBlock a={r.operands.a} b={r.operands.b} result={primary} op={op} radix={radix} special={r.special} source={r.mock ? 'emulated (mock board, stored cycles)' : 'computed by the Nios V and read from its RAM'} />
 
       <div className={`mt-4 flex items-center gap-2 rounded-lg px-3 py-2 text-sm ${r.all_correct ? 'bg-lab-500/10 text-lab-300' : 'bg-err-400/10 text-err-400'}`}>
         {r.all_correct ? <CheckCircle2 className="size-4" /> : <XCircle className="size-4" />}

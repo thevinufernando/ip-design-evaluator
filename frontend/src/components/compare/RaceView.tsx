@@ -19,6 +19,7 @@ interface LaneState {
   board?: { job: Job | null; result: BoardResult | null }
   sim?: { job: Job | null; result: SimResult | null }
   correct: boolean | null
+  mock?: boolean                   // the value comes from an emulated board / Nios run
 }
 
 const MEDAL = ['text-[#f5c542]', 'text-zinc-300', 'text-[#cd8a4a]']
@@ -40,7 +41,7 @@ function laneState(lane: RaceLane, ids: Record<string, string>, byId: Map<string
     if (job.state !== 'done') return { ...st, failed: job.error?.title ?? job.state }
     const r = (job.result as unknown as NiosResult).routines.find((x) => x.name === lane.routine)
     if (!r) return { ...st, failed: 'no result' }
-    return { ...st, value: r.net_cycles[0], source: 'live-nios', note: `${r.name}() on the Nios V/m`, correct: r.match }
+    return { ...st, value: r.net_cycles[0], source: 'live-nios', note: `${r.name}() on the Nios V/m`, correct: r.match, mock: !!(job.result as { mock?: boolean }).mock }
   }
   const bj = get('board')
   const sj = get('sim')
@@ -55,6 +56,7 @@ function laneState(lane: RaceLane, ids: Record<string, string>, byId: Map<string
     const b = st.board.result
     st.value = b.latency_cycles
     st.source = 'live-board'
+    st.mock = !!(b as { mock?: boolean }).mock
     st.note = `${b.build.name}${!lane.n && (b.build.wa !== lane.width || b.build.wb !== lane.width) ? ` (${b.build.wa}×${b.build.wb} build)` : ''}`
   } else if ((!lane.targets.board || boardBlocked) && st.sim?.result?.latency_cycles != null) {
     st.value = st.sim.result.latency_cycles                          // sequential: clock cycles counted in the simulation
@@ -176,7 +178,8 @@ export default function RaceView({ plan, ids, jobs }: { plan: RacePlan; ids: Rec
                   {s.correct === false && <XCircle className="size-3.5 shrink-0 text-err-400" />}
                   {s.source === 'stored'
                     ? <span className="rounded border border-zinc-600 px-1 text-[9px] font-semibold text-zinc-400">STORED</span>
-                    : s.source && <span className="rounded border border-lab-700/60 px-1 text-[9px] font-semibold text-lab-400">LIVE</span>}
+                    : s.source && (s.mock ? <span className="rounded border border-warn-400/70 text-warn-400 px-1 text-[9px] font-semibold" title="emulated (mock-board mode)">MOCK</span>
+                      : <span className="rounded border border-lab-700/60 px-1 text-[9px] font-semibold text-lab-400">LIVE</span>)}
                   <span className="truncate text-zinc-500">{s.note}</span>
                   {s.sim?.result && (
                     <span className="shrink-0 text-mint-400" title={`Questa at ${cfg(s.lane)}: ${op.result} correct${s.sim.result.latency_cycles != null ? `, ${s.sim.result.latency_cycles} cycles` : ''}`}>

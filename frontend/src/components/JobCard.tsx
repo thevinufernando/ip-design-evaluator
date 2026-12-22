@@ -82,7 +82,9 @@ export default function JobCard({ job, defaultOpen = false, onRetried }: { job: 
               {job.state === 'running' && <Loader2 className="-mt-px mr-1 inline size-3 animate-spin" />}
               {job.state}
             </span>
-            <span className="rounded border border-lab-700/60 px-1.5 py-px font-semibold text-lab-400">LIVE</span>
+            {(job.result as { mock?: boolean } | null)?.mock
+              ? <span className="rounded border border-warn-400/70 text-warn-400 px-1.5 py-px font-semibold">MOCK</span>
+              : <span className="rounded border border-lab-700/60 px-1.5 py-px font-semibold text-lab-400">LIVE</span>}
             {job.started && <span className="flex items-center gap-1"><Clock className="size-3" />{elapsed(job, now)}</span>}
           </div>
         </div>

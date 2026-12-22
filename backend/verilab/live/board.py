@@ -12,7 +12,7 @@ import random
 import time
 
 from .. import envcheck
-from ..config import SOURCE_ROOT
+from ..config import MOCK_BOARD, SOURCE_ROOT
 from ..data import source as src
 from ..jobs import JobContext, JobError, JobKind, manager
 from . import fpga as F
@@ -245,6 +245,13 @@ def connect(ctx: JobContext, b: dict, force_program: bool, block: str, timing: d
         if st.loaded(sof) and not force_program and attempt == 1:
             ctx.log(f"{b['name']}.sof is already in the FPGA (programmed by VeriLab), skipping")
             ctx.detail("already loaded")
+        elif MOCK_BOARD:
+            ctx.log(f"mock board: {b['name']}.sof is not programmed (VERILAB_MOCK_BOARD=1)")
+            ctx.detail("mock: nothing programmed")
+            st.close_link()
+            st.mark_programmed(sof)
+            timing["programmed"] = True
+            timing["program_s"] = 0.0
         else:
             st.close_link()
             t0 = time.time()

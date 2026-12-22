@@ -63,9 +63,9 @@ export function MatBoardCard({ r }: { r: MatBoardResult }) {
   const [radix, setRadix] = useState<MatRadix>('dec')
   return (
     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="rounded-xl border border-ink-600 bg-ink-800/60 p-5">
-      <Header color={r.color} label={r.label} badge="LIVE · BOARD" badgeClass="border-lab-700/60 text-lab-400" radix={radix} setRadix={setRadix}
+      <Header color={r.color} label={r.label} badge={r.mock ? 'MOCK · BOARD' : 'LIVE · BOARD'} badgeClass={r.mock ? 'border-warn-400/70 text-warn-400' : 'border-lab-700/60 text-lab-400'} radix={radix} setRadix={setRadix}
         sub={`${r.build.name}.sof · ${r.n}×${r.n} · ${r.w}-bit ${r.signed ? 'signed' : 'unsigned'}`} />
-      <Matrices a={r.a} b={r.b} c={r.c} w={r.w} cw={r.cw} wrong={r.wrong} radix={radix} source="read back from the FPGA" />
+      <Matrices a={r.a} b={r.b} c={r.c} w={r.w} cw={r.cw} wrong={r.wrong} radix={radix} source={r.mock ? 'emulated, mock board' : 'read back from the FPGA'} />
       <Verdict ok={r.all_correct} wrong={r.wrong.length}
         extra={r.burst && <span className="text-zinc-400">· burst: {r.burst.matrices - (r.burst.errors ? 1 : 0)}/{r.burst.matrices} matrices ({r.burst.rows} rows) {r.burst.errors ? `with ${r.burst.errors} wrong rows` : 'correct'}</span>} />
       <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -154,9 +154,9 @@ export function MatNiosCard({ r }: { r: MatNiosResult }) {
   const cw = 2 * r.w + Math.ceil(Math.log2(r.n))
   return (
     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="rounded-xl border border-ink-600 bg-ink-800/60 p-5">
-      <Header icon={<MemoryStick className="size-4 text-moss-400" />} label="Nios V/m software" badge="LIVE · NIOS V" badgeClass="border-moss-400/60 text-moss-400"
+      <Header icon={<MemoryStick className="size-4 text-moss-400" />} label="Nios V/m software" badge={r.mock ? 'MOCK · NIOS V' : 'LIVE · NIOS V'} badgeClass={r.mock ? 'border-warn-400/70 text-warn-400' : 'border-moss-400/60 text-moss-400'}
         radix={radix} setRadix={setRadix} sub={`${r.n}×${r.n} · ${r.w}-bit ${r.signed ? 'signed' : 'unsigned'} · RV32I, no multiply instruction · 50 MHz`} />
-      <Matrices a={r.a} b={r.b} c={primary.c} w={r.w} cw={cw} wrong={primary.wrong} radix={radix} source="computed by the Nios V" />
+      <Matrices a={r.a} b={r.b} c={primary.c} w={r.w} cw={cw} wrong={primary.wrong} radix={radix} source={r.mock ? 'emulated, mock board' : 'computed by the Nios V'} />
       <Verdict ok={r.all_correct} wrong={primary.wrong.length + (second?.wrong.length ?? 0)}
         extra={r.all_correct && <span className="text-zinc-400">· both routines</span>} />
       <div className="mt-4 grid gap-3 md:grid-cols-2">

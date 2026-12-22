@@ -16,7 +16,7 @@ export interface Design {
 export interface Bits { value?: string; hex: string; bin: string; width: number; signed?: boolean }
 
 /** Result of a live run: 'outputs' = product (multiplier) or quotient + remainder (divider). */
-export interface Outputs { outputs?: Record<string, Bits>; packed?: Bits; product?: Bits; quotient?: Bits; remainder?: Bits; special?: string | null }
+export interface Outputs { mock?: boolean; outputs?: Record<string, Bits>; packed?: Bits; product?: Bits; quotient?: Bits; remainder?: Bits; special?: string | null }
 
 export interface BuildInfo {
   name: string; project: string; wa: number; wb: number; a_signed: boolean; b_signed: boolean; suffix: string | null
@@ -120,6 +120,7 @@ export interface NiosRoutineResult extends Outputs {
 }
 
 export interface NiosResult {
+  mock?: boolean
   target: 'nios'; block?: string; label: string; width: number; signed: boolean
   operands: { a: Bits; b: Bits }; expected: Bits & Outputs; special?: string | null
   routines: NiosRoutineResult[]; all_correct: boolean

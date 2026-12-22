@@ -17,6 +17,7 @@ from typing import Literal
 
 from . import hw
 from .config import ALTERA_ROOT, EXPECTED_JTAG_ID, JTAG_CABLE, RUNTIME_DIR, SOURCE_ROOT, assert_writable
+from .config import MOCK_BOARD
 from .data import source as src
 from .live.fpga import board_state
 from .tools import find_tool, license_env, run
@@ -268,6 +269,10 @@ def board_check_now() -> Check:
 
 def _board_check(ignore_lock: bool = False) -> Check:
     cid, label = "board", "DE0-Nano board"
+    if MOCK_BOARD:
+        from .live.mockboard import mock_board_check_detail
+        return Check(cid, "board", label, "ok", mock_board_check_detail(), "Unset VERILAB_MOCK_BOARD for real runs",
+                     data={"mock": True, "verilab": board_state.info()})
     if hw.BOARD_LOCK.locked() and not ignore_lock:
         prev = _board_cache["v"]
         return Check(cid, "board", label, "ok", "in use by a VeriLab job",
@@ -347,18 +352,20 @@ def status(include_board: bool = True) -> dict:
         checks.append(board_check())
     by = {c.id: c for c in checks}
     source = _cap("Design project", [by["source"]])
-    board = _cap("FPGA board run", [by["quartus_tools"], by["board_builds"]] + ([by["board"]] if "board" in by else []),
+    # mock-board mode: no Quartus / RiscFree needed for board and Nios runs (they are emulated)
+    board = _cap("FPGA board run", ([] if MOCK_BOARD else [by["quartus_tools"]]) + [by["board_builds"]] + ([by["board"]] if "board" in by else []),
                  [("design project", source)])
     caps = {
         "source": source,
         "simulate": _cap("Questa simulation", [by["questa_tools"], by["questa_license"]], [("design project", source)]),
         "board": board,
         # a Nios V run executes on the FPGA: it needs the board, but an unplugged board is the board's fault
-        "nios": _cap("Nios V software run", [by["nios_tools"], by["nios_files"]] + ([by["nios_program"]] if "nios_program" in by else []),
+        "nios": _cap("Nios V software run", ([] if MOCK_BOARD else [by["nios_tools"]]) + [by["nios_files"]]
+                     + ([by["nios_program"]] if "nios_program" in by and not MOCK_BOARD else []),
                      [("design project", source), ("board", board)]),
     }
     return {"checked_at": time.time(), "checks": [asdict(c) for c in checks], "capabilities": caps,
-            "altera_root": str(ALTERA_ROOT), "cable": JTAG_CABLE}
+            "altera_root": str(ALTERA_ROOT), "cable": JTAG_CABLE, "mock_board": MOCK_BOARD}
 
 
 __all__ = ["status", "board_check", "start_slow_checks", "parse_jtagconfig", "questa_license_check"]

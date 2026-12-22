@@ -15,6 +15,8 @@ _q = os.environ.get("VERILAB_ALTERA_ROOT") or (str(Path(os.environ["QUARTUS_ROOT
 ALTERA_ROOT = Path(_q)
 JTAG_CABLE = os.environ.get("VERILAB_JTAG_CABLE", "USB-Blaster [USB-0]")
 EXPECTED_JTAG_ID = "020F30DD"        # EP4CE22 (DE0-Nano) IDCODE
+# Mock-board mode: board and Nios V runs are emulated (exact results, stored timing); see live/mockboard.py
+MOCK_BOARD = os.environ.get("VERILAB_MOCK_BOARD", "").lower() in ("1", "true", "yes", "on")
 
 
 def ensure_runtime() -> Path:

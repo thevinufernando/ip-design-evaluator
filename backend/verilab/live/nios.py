@@ -29,7 +29,7 @@ import time
 from pathlib import Path
 
 from .. import envcheck, hw
-from ..config import EXPECTED_JTAG_ID, RUNTIME_DIR, SOURCE_ROOT, assert_writable
+from ..config import MOCK_BOARD, EXPECTED_JTAG_ID, RUNTIME_DIR, SOURCE_ROOT, assert_writable
 from ..data import source as src
 from ..jobs import JobContext, JobError, JobKind, manager
 from ..tools import NO_WINDOW, find_tool, tool_env
@@ -411,6 +411,8 @@ def _execute(ctx: JobContext, p: dict, block: str, request: list[int]) -> tuple[
     layout = LAYOUT[paths["bench"]]
     st = F.board_state
     timing: dict = {"programmed": False}
+    if MOCK_BOARD:
+        return _mock_execute(ctx, p, block, paths, timing)
 
     ctx.step("check board", "looking for the DE0-Nano")
     c = envcheck.board_check_now()
@@ -648,3 +650,56 @@ manager.register(JobKind(
     kind="nios.matmul", lane="board", runner=run_nios_matrix, validate=plan_matrix, timeout_s=300, steps=STEPS,
     title=lambda p: f"Nios V/m software · {p['n']}×{p['n']} matrices ({p['w']}-bit) · {p['routines'][0]} & {p['routines'][1]}",
 ))
+
+
+# --------------------------------------------------------------------------- mock-board mode
+def _stored_net(block: str, name: str, ha: str | None = None, hb: str | None = None) -> int:
+    """The stored cycles of a routine: of the same operands if the baseline measured them, else its mean."""
+    if ha is not None:
+        same = next((r for r in src.software_raw(name, block) if str(r.get("a")).lower() == ha and str(r.get("b")).lower() == hb), None)
+        if same:
+            return int(same["net_cycles"])
+    row = next((r for r in src.software_baseline(block) if r["name"] == name), {})
+    return int(round(row.get("net_mean") or row.get("net_mean_random") or row.get("net_min") or 0))
+
+
+def _mock_execute(ctx: JobContext, p: dict, block: str, paths: dict, timing: dict) -> tuple[list[int], dict, dict]:
+    """VERILAB_MOCK_BOARD=1: the steps without hardware; the mailbox holds the exact results and the stored cycles."""
+    ctx.step("check board", "mock board: no hardware")
+    ctx.step("build program", "mock: not built")
+    ctx.skip("program FPGA", "mock board")
+    ctx.skip("start debugger", "mock board")
+    ctx.step("load & run", "emulated: exact results, stored cycle counts")
+    cal = int(next((r.get("cal_cycles") for r in src.software_baseline(block) if r.get("cal_cycles")), 18) or 18)
+    info = {"all_identical": None, "reference_build": False, "size": None, "cached": True}
+    timing.update(mock=True, build_cached=True, build_s=0.0)
+    if paths["bench"] == "mat":
+        from . import matrix as M
+        o = MAT_MB
+        mb = [0] * o["words"]
+        mb[o["magic"]], mb[o["status"]] = MAT_MAGIC, 1
+        for i in range(NCAL):
+            mb[o["cal"] + i] = mb[o["caln"] + i] = cal
+        c = M.product([[int(v) for v in r] for r in p["a"]], [[int(v) for v in r] for r in p["b"]])
+        for i, name in enumerate(p["routines"]):
+            for k in range(p["repeat"]):
+                mb[o["cyc"] + i * MAXREP + k] = cal + _stored_net(block, name)
+            for x, v in enumerate(val for row in c for val in row):
+                u = v & ((1 << 64) - 1)
+                mb[o["c"] + i * 2 * o["maxe"] + 2 * x], mb[o["c"] + i * 2 * o["maxe"] + 2 * x + 1] = u & 0xFFFFFFFF, u >> 32
+        return mb, info, timing
+    o = block_op(block)
+    w, sg = p["width"], p["signed"]
+    ea, eb = encode(int(p["a"]), w), encode(int(p["b"]), w)
+    res = o.golden(ea, eb, w, w, sg, sg)
+    ha, hb = f"{ea:0{w // 4}x}", f"{eb:0{w // 4}x}"
+    mb = [0] * MB_WORDS
+    mb[MB_MAGIC], mb[MB_STATUS] = VL_MAGIC, 1
+    for i in range(NCAL):
+        mb[MB_CAL + i] = cal
+    for i, name in enumerate(p["routines"]):
+        for k in range(p["repeat"]):
+            mb[MB_CYC + i * MAXREP + k] = cal + _stored_net(block, name, ha, hb)
+        for k in range(8):
+            mb[MB_P + 8 * i + k] = (res >> (32 * k)) & 0xFFFFFFFF
+    return mb, info, timing

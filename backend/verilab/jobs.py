@@ -27,6 +27,7 @@ from typing import Any, Callable
 
 from . import hw
 from .config import RUNTIME_DIR, assert_writable
+from .config import MOCK_BOARD
 from .errors import describe
 from .tools import NO_WINDOW, tool_env
 
@@ -333,6 +334,8 @@ class JobManager:
         self._emit("job", job.snapshot())
         try:
             result = kind.runner(ctx, job.params)
+            if MOCK_BOARD and kind.lane == "board" and isinstance(result, dict):
+                result["mock"] = True                    # emulated run (live/mockboard.py): shown as MOCK, not LIVE
             ctx.check()
             job.result = result
             job.progress = 1.0

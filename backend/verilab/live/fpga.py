@@ -21,6 +21,7 @@ from typing import Callable
 
 from .. import hw
 from ..config import JTAG_CABLE, RUNTIME_DIR, SOURCE_ROOT, assert_writable
+from ..config import MOCK_BOARD
 from ..tools import NO_WINDOW, find_tool, tool_env
 
 JTAG_SERVER_TCL = SOURCE_ROOT / "common" / "host" / "jtag_server.tcl"
@@ -242,7 +243,11 @@ class BoardState:
             if self.link and self.link.alive():
                 return self.link, True
             self.link = None
-        link = JtagLink(poll=poll)
+        if MOCK_BOARD:
+            from .mockboard import MockBench
+            link = MockBench()
+        else:
+            link = JtagLink(poll=poll)
         with self._lock:
             self.link = link
         return link, False

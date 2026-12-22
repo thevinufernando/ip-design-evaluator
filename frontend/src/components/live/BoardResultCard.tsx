@@ -18,13 +18,13 @@ export default function BoardResultCard({ r }: { r: BoardResult }) {
         <div className="flex items-center gap-2">
           <span className="size-2.5 rounded-full" style={{ background: r.color }} />
           <span className="font-medium text-zinc-100">{r.label}</span>
-          <span className="rounded border border-lab-700/60 px-1.5 py-px text-[10px] font-semibold text-lab-400">LIVE · BOARD</span>
+          <span className={`rounded border px-1.5 py-px text-[10px] font-semibold ${r.mock ? 'border-warn-400/70 text-warn-400' : 'border-lab-700/60 text-lab-400'}`} title={r.mock ? 'Emulated run (mock-board mode): exact result, stored timing' : undefined}>{r.mock ? 'MOCK · BOARD' : 'LIVE · BOARD'}</span>
           <span className="font-mono text-[11px] text-zinc-500">{b.name}.sof · {b.wa}{op.id === 'divider' ? ' / ' : '×'}{b.wb} · {op.sharedSign ? sign(b.a_signed) : `A ${sign(b.a_signed)}, B ${sign(b.b_signed)}`}</span>
         </div>
         <RadixToggle radix={radix} onChange={setRadix} />
       </div>
 
-      <OperandBlock a={r.operands.a} b={r.operands.b} result={r} op={op} radix={radix} special={r.special} source="read back from the FPGA" />
+      <OperandBlock a={r.operands.a} b={r.operands.b} result={r} op={op} radix={radix} special={r.special} source={r.mock ? 'emulated (mock board, stored timing)' : 'read back from the FPGA'} />
 
       <div className={`mt-4 flex items-center gap-2 rounded-lg px-3 py-2 text-sm ${r.all_correct ? 'bg-lab-500/10 text-lab-300' : 'bg-err-400/10 text-err-400'}`}>
         {r.all_correct ? <CheckCircle2 className="size-4" /> : <XCircle className="size-4" />}
